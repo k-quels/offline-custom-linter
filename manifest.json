@@ -1,11 +1,11 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
+	"id": "offline-custom-linter",
+	"name": "Offline Custom Linter",
 	"version": "1.0.0",
 	"minAppVersion": "1.0.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
+	"description": "A lightweight, fully offline, and customizable linter. Check typos, formatting, and style consistency using regex and dictionary rules. Mobile-friendly.",
+	"author": "quels <@k-quels>",
+	"authorUrl": "https://kuma.quels.net/",
+	"fundingUrl": "https://buymeacoffee.com/quels",
 	"isDesktopOnly": false
 }
