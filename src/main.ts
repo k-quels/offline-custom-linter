@@ -1,114 +1,123 @@
-import {
-	Editor,
-	MarkdownView,
-	MarkdownFileInfo,
-	Modal,
-	Notice,
-	Plugin,
-} from 'obsidian';
+import { MarkdownView, Plugin } from 'obsidian';
+import type { EditorView } from '@codemirror/view';
 import {
 	DEFAULT_SETTINGS,
-	MyPluginSettings,
-	SampleSettingTab,
+	OfflineCustomLinterSettings,
+	OfflineCustomLinterSettingTab,
 } from './settings';
+import { RuleManager } from './rules/ruleManager';
+import { LinterExtensionManager } from './linter/cm6Linter';
+import { CatalogManager } from './catalog/catalogManager';
+import { ProofreadingManager } from './ui/ProofreadingBar';
+import { registerCommands } from './commands';
+import { LintIssue } from './rules/types';
+import { applySeverityStyles, clearSeverityStyles } from './utils/severityStyles';
 
-// Remember to rename these classes and interfaces!
+export default class OfflineCustomLinterPlugin extends Plugin {
+	settings!: OfflineCustomLinterSettings;
+	ruleManager!: RuleManager;
+	linterManager!: LinterExtensionManager;
+	catalogManager!: CatalogManager;
+	proofreadingManager!: ProofreadingManager;
+	private lastScanIssues: LintIssue[] = [];
 
-export default class MyPlugin extends Plugin {
-	settings!: MyPluginSettings;
-
-	async onload() {
+	async onload(): Promise<void> {
 		await this.loadSettings();
+		applySeverityStyles(this.settings);
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (_evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
-		});
-
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
-
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			},
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (
-				editor: Editor,
-				_ctx: MarkdownView | MarkdownFileInfo,
-			) => {
-				editor.replaceSelection('Sample editor command');
-			},
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView =
-					this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
-
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			},
-		});
-
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
-
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(activeDocument, 'click', (_evt: MouseEvent) => {
-			new Notice('Click');
-		});
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(
-			window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000),
+		this.ruleManager = new RuleManager(
+			this.app,
+			() => this.settings,
+			() => this.saveSettings(),
 		);
+		await this.ruleManager.init();
+
+		this.catalogManager = new CatalogManager(this.ruleManager, () => this.settings);
+		this.proofreadingManager = new ProofreadingManager(this);
+
+		this.linterManager = new LinterExtensionManager(this);
+		this.registerEditorExtension(this.linterManager.getExtension());
+
+		// Reconfigure live linter when rules change
+		this.ruleManager.onRulesUpdated(() => {
+			this.linterManager.clearDocumentStates();
+			this.linterManager.reconfigureAll(this.app);
+			this.proofreadingManager.refreshAll();
+		});
+
+		// Trigger lint check when opening, switching files, or returning to a leaf
+		this.registerEvent(
+			this.app.workspace.on('file-open', () => {
+				const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+				if (activeView?.editor) {
+					const editor = activeView.editor as unknown as { cm?: EditorView };
+					if (editor.cm) {
+						this.linterManager.reconfigure(editor.cm);
+					}
+				}
+			}),
+		);
+		this.registerEvent(
+			this.app.workspace.on('active-leaf-change', (leaf) => {
+				if (leaf?.view instanceof MarkdownView && leaf.view.editor) {
+					const editor = leaf.view.editor as unknown as { cm?: EditorView };
+					if (editor.cm) {
+						this.linterManager.reconfigure(editor.cm);
+					}
+				}
+			}),
+		);
+		this.registerEvent(
+			this.app.workspace.on('css-change', () => {
+				this.applyAppearanceSettings();
+			}),
+		);
+
+		registerCommands(this);
+		this.addSettingTab(new OfflineCustomLinterSettingTab(this.app, this));
+
+		// Ensure rules are loaded once the vault file index is fully ready
+		this.app.workspace.onLayoutReady(async () => {
+			await this.ruleManager.loadRules();
+		});
 	}
 
-	onunload() {}
+	onunload(): void {
+		clearSeverityStyles();
+		this.proofreadingManager.destroy();
+		this.ruleManager.destroy();
+	}
 
-	async loadSettings() {
+	applyAppearanceSettings(): void {
+		applySeverityStyles(this.settings);
+		this.proofreadingManager?.updateDrawerStyleAll();
+	}
+
+	toggleLiveLint(enabled: boolean): void {
+		this.linterManager.reconfigureAll(this.app, enabled);
+	}
+
+	getLastScanIssues(): LintIssue[] {
+		return this.lastScanIssues;
+	}
+
+	setLastScanIssues(issues: LintIssue[]): void {
+		this.lastScanIssues = issues;
+		this.proofreadingManager?.updateActiveBarIssues(issues);
+	}
+
+	async loadSettings(): Promise<void> {
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<MyPluginSettings>,
+			(await this.loadData()) as Partial<OfflineCustomLinterSettings>,
 		);
+		if ((this.settings.proofreadingBarPosition as string) === 'none') {
+			this.settings.proofreadingBarPosition = 'top';
+		}
 	}
 
-	async saveSettings() {
+	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
-	}
-}
-
-class SampleModal extends Modal {
-	onOpen() {
-		const { contentEl } = this;
-		contentEl.setText('Woah!');
-	}
-
-	onClose() {
-		const { contentEl } = this;
-		contentEl.empty();
 	}
 }

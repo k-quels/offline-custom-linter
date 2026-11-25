@@ -1,8 +1,2056 @@
-/*
+/* Offline Custom Linter styles */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+body {
+	--ocl-default-severity-error-color: var(--text-error);
+	--ocl-default-severity-warning-color: var(--text-warning);
+	--ocl-default-severity-info-color: var(--text-muted);
+}
 
-If your plugin does not need CSS, delete this file.
+.setting-item.offline-custom-linter-setting-hidden,
+.offline-custom-linter-form-container .setting-item.offline-custom-linter-setting-hidden,
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item.offline-custom-linter-setting-hidden {
+	display: none;
+}
 
-*/
+.offline-custom-linter-empty-rules {
+	padding: 8px 0 16px;
+}
+
+.offline-custom-linter-error-message {
+	padding: 8px 12px;
+	margin-bottom: 12px;
+	border-radius: 4px;
+	border: 1px solid rgb(var(--color-red-rgb, 235, 87, 87), 0.35);
+	border-left: 4px solid var(--text-error);
+	background-color: rgb(var(--color-red-rgb, 235, 87, 87), 0.12);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	line-height: var(--line-height-normal, 1.4);
+}
+
+.offline-custom-linter-filter-bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 16px;
+	flex-wrap: wrap;
+}
+
+.offline-custom-linter-btn-note-rules {
+	margin-left: auto;
+}
+
+.offline-custom-linter-issue-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	max-height: 60vh;
+	overflow-y: auto;
+}
+
+.offline-custom-linter-issue-row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	background-color: var(--background-secondary);
+	cursor: pointer;
+	transition: background-color 0.15s ease-in-out;
+}
+
+.offline-custom-linter-issue-row:hover {
+	background-color: var(--background-secondary-alt);
+}
+
+.offline-custom-linter-issue-main {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	flex: 1;
+	min-width: 0;
+}
+
+.offline-custom-linter-issue-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.offline-custom-linter-issue-row.mod-error {
+	border-left: 4px solid var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
+}
+
+.offline-custom-linter-issue-row.mod-warning {
+	border-left: 4px solid var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
+}
+
+.offline-custom-linter-issue-row.mod-info {
+	border-left: 4px solid var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
+}
+
+.offline-custom-linter-issue-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.offline-custom-linter-badge {
+	display: inline-block;
+	padding: 2px 6px;
+	border-radius: 4px;
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.offline-custom-linter-badge.mod-error {
+	background-color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-badge.mod-warning {
+	background-color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-badge.mod-info {
+	background-color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-pos {
+	display: inline-block;
+	min-width: 72px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-family: var(--font-monospace);
+}
+
+.offline-custom-linter-message {
+	font-weight: 500;
+	color: var(--text-normal);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.offline-custom-linter-snippet {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.offline-custom-linter-matched {
+	color: var(--text-error);
+	border-bottom: 1px dashed var(--text-error);
+}
+
+.offline-custom-linter-expected {
+	color: var(--text-success);
+	font-weight: 600;
+}
+
+.offline-custom-linter-issue-actions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-issue-actions button {
+	padding: 4px 8px;
+	font-size: var(--font-ui-smaller);
+}
+
+.setting-item.is-disabled {
+	opacity: 0.5;
+}
+
+.offline-custom-linter-scope-container,
+.offline-custom-linter-rules-list,
+.offline-custom-linter-form-container,
+.offline-custom-linter-setting-group {
+	display: flex;
+	flex-direction: column;
+	margin: 8px 0 16px;
+	padding: 20px 16px;
+	border-radius: var(--radius-m, 8px);
+	background-color: var(--background-secondary);
+}
+
+.offline-custom-linter-scope-container .setting-item,
+.offline-custom-linter-rules-list .setting-item,
+.offline-custom-linter-form-container .setting-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 52px;
+	padding: 16px 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-scope-container .setting-item-name,
+.offline-custom-linter-rules-list .setting-item-name,
+.offline-custom-linter-form-container .setting-item-name {
+	line-height: 1.3;
+}
+
+.offline-custom-linter-scope-container .setting-item-description,
+.offline-custom-linter-rules-list .setting-item-description,
+.offline-custom-linter-form-container .setting-item-description {
+	margin-top: 2px;
+	margin-bottom: 4px;
+	line-height: 1.35;
+}
+
+.offline-custom-linter-scope-container>.setting-item:first-child,
+.offline-custom-linter-rules-list>.setting-item:first-child,
+.offline-custom-linter-form-container>.setting-item:first-child {
+	border-top: none;
+}
+
+.offline-custom-linter-rules-list .offline-custom-linter-empty-rules {
+	padding: 12px 0;
+	text-align: center;
+}
+
+.offline-custom-linter-rule-toolbar {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.offline-custom-linter-rule-toolbar-filter-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+
+.offline-custom-linter-rule-search {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.offline-custom-linter-rule-search .search-input-container {
+	width: 100%;
+}
+
+.offline-custom-linter-rule-toolbar-sort {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 0 0 auto;
+}
+
+.offline-custom-linter-rule-toolbar-action-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	width: 100%;
+}
+
+.offline-custom-linter-rules-load-more {
+	display: flex;
+	justify-content: center;
+	padding-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-modal .setting-item-control {
+	gap: 6px;
+}
+
+/* Labeled toggles in rule file list */
+.offline-custom-linter-labeled-toggle {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+.offline-custom-linter-toggle-label {
+	font-size: 10px;
+	line-height: 1;
+	color: var(--text-muted);
+	white-space: nowrap;
+	user-select: none;
+	cursor: pointer;
+}
+
+.offline-custom-linter-labeled-toggle .checkbox-container {
+	margin: 0;
+}
+
+.offline-custom-linter-form-container .setting-item.offline-custom-linter-nested-setting {
+	min-height: 44px;
+	margin-top: -6px;
+	padding: 4px 0 16px;
+	border-top: none;
+}
+
+.offline-custom-linter-form-container .offline-custom-linter-nested-setting-info {
+	padding-left: 20px;
+}
+
+.offline-custom-linter-form-container .offline-custom-linter-nested-setting-name {
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	font-weight: 400;
+	line-height: 1.3;
+}
+
+.offline-custom-linter-modal-actions {
+	padding-top: 0;
+	border-top: none;
+}
+
+/* Rule row severity indicator (inset color bar) */
+.offline-custom-linter-rule-row>.setting-item-info {
+	position: relative;
+	padding-left: 14px;
+}
+
+.offline-custom-linter-rule-row>.setting-item-info::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: -2px;
+	bottom: -2px;
+	width: 4px;
+	border-radius: 2px;
+	background-color: transparent;
+}
+
+.offline-custom-linter-rule-row.mod-error>.setting-item-info::before {
+	background-color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
+}
+
+.offline-custom-linter-rule-row.mod-warning>.setting-item-info::before {
+	background-color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
+}
+
+.offline-custom-linter-rule-row.mod-info>.setting-item-info::before {
+	background-color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
+}
+
+/* Rule row, rule file item, folder rule item, and inline setting layout (preserve single-row layout even on mobile) */
+.offline-custom-linter-rule-row,
+.offline-custom-linter-rule-file-item,
+.offline-custom-linter-folder-rule-item,
+.offline-custom-linter-inline-setting,
+body.is-mobile .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading),
+body.is-phone .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading),
+body.is-mobile .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading),
+body.is-phone .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading),
+body.is-mobile .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading),
+body.is-phone .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading),
+body.is-mobile .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading),
+body.is-phone .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading) {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.offline-custom-linter-rule-row>.setting-item-info,
+.offline-custom-linter-rule-file-item>.setting-item-info,
+.offline-custom-linter-folder-rule-item>.setting-item-info,
+.offline-custom-linter-inline-setting>.setting-item-info,
+body.is-mobile .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-phone .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-mobile .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-phone .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-mobile .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-phone .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-mobile .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-info,
+body.is-phone .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-info {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+	margin-right: 0;
+}
+
+.offline-custom-linter-rule-row .setting-item-name,
+.offline-custom-linter-rule-row .setting-item-description,
+.offline-custom-linter-folder-rule-item .setting-item-name,
+.offline-custom-linter-folder-rule-item .setting-item-description {
+	overflow-wrap: anywhere;
+}
+
+.offline-custom-linter-resettable-setting>.setting-item-control {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.offline-custom-linter-resettable-setting>.setting-item-control input[type="range"] {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.offline-custom-linter-rule-row>.setting-item-control,
+.offline-custom-linter-rule-file-item>.setting-item-control,
+.offline-custom-linter-folder-rule-item>.setting-item-control,
+.offline-custom-linter-inline-setting>.setting-item-control,
+body.is-mobile .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-phone .setting-item.offline-custom-linter-rule-file-item:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-mobile .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-phone .setting-item.offline-custom-linter-folder-rule-item:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-mobile .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-phone .modal .setting-item.offline-custom-linter-rule-row:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-mobile .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-phone .modal .setting-item.offline-custom-linter-inline-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	justify-content: flex-end;
+	flex: 0 0 auto;
+	width: auto;
+	margin-top: 0;
+	gap: 6px;
+}
+
+body.is-mobile .offline-custom-linter-settings .setting-item.offline-custom-linter-resettable-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control,
+body.is-phone .offline-custom-linter-settings .setting-item.offline-custom-linter-resettable-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control {
+	width: 100%;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+body.is-mobile .offline-custom-linter-settings .setting-item.offline-custom-linter-resettable-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control input[type="range"],
+body.is-phone .offline-custom-linter-settings .setting-item.offline-custom-linter-resettable-setting:not(.mod-toggle, .setting-item-heading)>.setting-item-control input[type="range"] {
+	flex: 1 1 auto;
+	width: 100%;
+	min-width: 0;
+}
+
+.offline-custom-linter-inline-setting>.setting-item-control .dropdown,
+body.is-mobile .modal .setting-item.offline-custom-linter-inline-setting>.setting-item-control .dropdown,
+body.is-phone .modal .setting-item.offline-custom-linter-inline-setting>.setting-item-control .dropdown {
+	width: auto;
+	max-width: 58vw;
+}
+
+.offline-custom-linter-short-input {
+	width: 90px;
+	max-width: 110px;
+}
+
+/* Compact vertical spacing in Rule Edit Modal */
+.offline-custom-linter-rule-edit-modal h2 {
+	margin-top: 0;
+	margin-bottom: 8px;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-title-rule-file-container {
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-normal);
+	color: var(--text-muted);
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-title-rule-file-link {
+	color: var(--text-accent);
+	cursor: pointer;
+	text-decoration: underline;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-title-rule-file-link:hover {
+	color: var(--text-accent-hover);
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container {
+	margin: 10px 0 16px;
+	padding: 16px 16px;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item {
+	min-height: 40px;
+	padding: 10px 0;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-type-setting {
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding-bottom: 14px;
+	margin-bottom: 0;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container {
+	padding-top: 14px;
+	margin-bottom: 12px;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container>.setting-item:first-child {
+	border-top: none;
+	padding-top: 0;
+}
+
+/* Severity dropdown left border indicator */
+.offline-custom-linter-form-container .setting-item-control select.dropdown.offline-custom-linter-severity-dropdown {
+	border-left-width: 4px;
+	border-left-style: solid;
+	transition: border-color 0.15s ease;
+}
+
+.offline-custom-linter-form-container .setting-item-control select.dropdown.offline-custom-linter-severity-dropdown[data-severity="error"] {
+	border-left-color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
+}
+
+.offline-custom-linter-form-container .setting-item-control select.dropdown.offline-custom-linter-severity-dropdown[data-severity="warning"] {
+	border-left-color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
+}
+
+.offline-custom-linter-form-container .setting-item-control select.dropdown.offline-custom-linter-severity-dropdown[data-severity="info"] {
+	border-left-color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container .setting-item:last-child,
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .offline-custom-linter-exclude-phrases-setting {
+	padding-bottom: 12px;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-message-dropdown-container {
+	margin-bottom: 12px;
+}
+
+.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item.offline-custom-linter-nested-setting {
+	min-height: 36px;
+	margin-top: -4px;
+	padding: 2px 0 8px;
+}
+
+/* Note rules modal adjustments */
+.offline-custom-linter-note-rules-modal h2 {
+	margin-bottom: 4px;
+}
+
+.offline-custom-linter-note-rules-modal h3,
+.offline-custom-linter-folder-rules-modal h3 {
+	margin: 16px 0 8px;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold, 600);
+}
+
+.offline-custom-linter-start-line-input {
+	width: 84px;
+	text-align: right;
+}
+
+.offline-custom-linter-modal-desc {
+	margin-top: 0;
+	margin-bottom: 16px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+}
+
+.offline-custom-linter-icon-btn,
+button.offline-custom-linter-icon-btn,
+.setting-item-control button.offline-custom-linter-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	min-width: 30px;
+	min-height: 30px;
+	max-width: 30px;
+	max-height: 30px;
+	padding: 0;
+	margin: 0;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+	flex-shrink: 0;
+	box-sizing: border-box;
+	line-height: 0;
+	font-size: 0;
+	box-shadow: none;
+	vertical-align: middle;
+}
+
+.offline-custom-linter-icon-btn:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+	border-color: var(--text-muted);
+}
+
+.offline-custom-linter-icon-btn.mod-warning {
+	color: var(--text-error);
+}
+
+.offline-custom-linter-icon-btn.mod-warning:hover {
+	background-color: var(--background-modifier-error-hover);
+	color: var(--text-on-accent);
+	border-color: var(--text-error);
+}
+
+.offline-custom-linter-icon-btn svg {
+	width: 16px;
+	height: 16px;
+	display: block;
+	margin: 0;
+	padding: 0;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-modal-footer {
+	display: flex;
+	justify-content: flex-start;
+	margin-top: 14px;
+	padding-top: 4px;
+}
+
+.offline-custom-linter-btn-secondary {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 12px;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary-alt);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.offline-custom-linter-btn-secondary:hover {
+	background-color: var(--background-modifier-hover);
+	border-color: var(--text-muted);
+}
+
+.offline-custom-linter-btn-secondary svg {
+	width: 14px;
+	height: 14px;
+}
+
+.offline-custom-linter-preset-container {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin-top: 4px;
+	margin-bottom: 8px;
+}
+
+.offline-custom-linter-preset-btn {
+	padding: 2px 8px;
+	font-size: var(--font-ui-smaller);
+	border-radius: 4px;
+	background-color: var(--background-secondary-alt);
+	border: 1px solid var(--background-modifier-border);
+	cursor: pointer;
+}
+
+.offline-custom-linter-preset-btn:hover {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+}
+
+.theme-dark .cm-tooltip,
+.theme-light .cm-tooltip {
+	overflow: hidden;
+	padding: 0;
+	border-radius: 6px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	box-shadow: var(--shadow-s);
+}
+
+.theme-dark .cm-tooltip-lint,
+.theme-light .cm-tooltip-lint {
+	padding: 0;
+	margin: 0;
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	list-style: none;
+}
+
+.cm-tooltip-lint .cm-diagnostic {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 12px 6px 10px;
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+}
+
+.cm-tooltip-lint .cm-diagnostic.cm-diagnostic-error {
+	border-left: 4px solid var(--text-error);
+}
+
+.cm-tooltip-lint .cm-diagnostic.cm-diagnostic-warning {
+	border-left: 4px solid var(--text-warning);
+}
+
+/* Proofreading Bar (Fixed at top or bottom) */
+.offline-custom-linter-proofreading-container {
+	position: absolute;
+	left: 0;
+	right: 0;
+	z-index: 105;
+	width: 100%;
+	background-color: var(--background-primary);
+	box-shadow: var(--shadow-s);
+}
+
+.offline-custom-linter-proofreading-container.mod-top {
+	top: 0;
+	bottom: auto;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-proofreading-container.mod-bottom {
+	top: auto;
+	bottom: 0;
+	display: flex;
+	flex-direction: column-reverse;
+	border-top: 1px solid var(--background-modifier-border);
+	border-bottom: none;
+}
+
+.offline-custom-linter-proofreading-container .is-hidden {
+	display: none;
+}
+
+.offline-custom-linter-proofreading-container.is-dragging {
+	user-select: none;
+	opacity: 0.92;
+}
+
+.offline-custom-linter-proofreading-bar {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 14px;
+	min-height: auto;
+	background-color: var(--background-secondary);
+	font-size: var(--font-ui-small);
+	touch-action: none;
+}
+
+.offline-custom-linter-bar-main {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+}
+
+.offline-custom-linter-bar-drag-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 24px;
+	color: var(--text-faint);
+	cursor: ns-resize;
+	touch-action: none;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-bar-drag-handle:hover {
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-bar-btn-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+}
+
+.offline-custom-linter-bar-btn-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.offline-custom-linter-bar-btn-text {
+	margin-left: 4px;
+}
+
+.offline-custom-linter-drawer-count {
+	margin-left: 4px;
+	font-size: var(--font-ui-smaller);
+}
+
+.offline-custom-linter-bar-left,
+.offline-custom-linter-bar-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-bar-center {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.offline-custom-linter-bar-nav-btn,
+.offline-custom-linter-bar-btn {
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	touch-action: manipulation;
+}
+
+.offline-custom-linter-bar-nav-btn:disabled,
+.offline-custom-linter-bar-btn:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.offline-custom-linter-bar-nav-btn:hover:not(:disabled),
+.offline-custom-linter-bar-btn:hover:not(:disabled) {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-accent);
+}
+
+.offline-custom-linter-bar-btn.is-active {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+	border-color: var(--interactive-accent);
+}
+
+.offline-custom-linter-bar-btn.mod-return-cursor,
+.offline-custom-linter-bar-btn.mod-drawer {
+	padding: 0 6px;
+}
+
+.offline-custom-linter-bar-counter {
+	font-weight: 600;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	padding: 0 4px;
+}
+
+.offline-custom-linter-bar-severity {
+	gap: 4px;
+	padding: 0 8px;
+	font-weight: 600;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-bar-severity-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+}
+
+.offline-custom-linter-bar-severity-icon svg {
+	width: 14px;
+	height: 14px;
+}
+
+.offline-custom-linter-bar-severity-text {
+	line-height: 1;
+}
+
+.offline-custom-linter-bar-severity.mod-severity-info,
+.offline-custom-linter-bar-severity.mod-severity-info:hover:not(:disabled) {
+	color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color, var(--text-muted)));
+}
+
+.offline-custom-linter-bar-severity.mod-severity-warning,
+.offline-custom-linter-bar-severity.mod-severity-warning:hover:not(:disabled) {
+	color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color, var(--text-warning)));
+}
+
+.offline-custom-linter-bar-severity.mod-severity-error,
+.offline-custom-linter-bar-severity.mod-severity-error:hover:not(:disabled) {
+	color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color, var(--text-error)));
+}
+
+.offline-custom-linter-bar-severity.is-filtered {
+	border-color: currentcolor;
+}
+
+.offline-custom-linter-bar-message {
+	font-weight: 500;
+	color: var(--text-normal);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.offline-custom-linter-bar-message.is-expanded {
+	display: block;
+	white-space: normal;
+	overflow-wrap: break-word;
+	overflow: hidden auto;
+	text-overflow: unset;
+	max-height: 30vh;
+	line-height: 1.35;
+	touch-action: pan-y;
+}
+
+.offline-custom-linter-bar-variants {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	overflow-x: auto;
+	scrollbar-width: none;
+	padding: 6px 0 1px;
+	border-top: 1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.offline-custom-linter-proofreading-bar .offline-custom-linter-bar-variants.is-hidden,
+.offline-custom-linter-proofreading-bar .offline-custom-linter-bar-variants:empty {
+	display: none;
+}
+
+.offline-custom-linter-bar-variants::-webkit-scrollbar {
+	display: none;
+}
+
+.offline-custom-linter-bar-variant-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 11px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-bar-variant-badge:hover {
+	border-color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-bar-variant-badge.is-active {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-variant-text {
+	font-weight: 500;
+}
+
+.offline-custom-linter-variant-count {
+	opacity: 0.8;
+	font-size: 11px;
+}
+
+.offline-custom-linter-bar-variants-divider {
+	width: 1px;
+	height: 16px;
+	background-color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+	margin: 0 4px;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-bar-filter-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 7px;
+	border-radius: var(--radius-m, 6px);
+	transition: background-color 0.15s ease;
+}
+
+.offline-custom-linter-bar-filter-group.is-active {
+	background-color: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+
+.offline-custom-linter-bar-filter-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	cursor: pointer;
+	flex-shrink: 0;
+	touch-action: manipulation;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-bar-filter-icon-btn:hover {
+	border-color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-bar-filter-icon-btn.is-active {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-bar-filter-icon-btn span {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	transform: translateY(0.75px);
+}
+
+.offline-custom-linter-bar-filter-icon-btn svg {
+	width: 12px;
+	height: 12px;
+}
+
+.offline-custom-linter-bar-rule-filter-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 11px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-bar-rule-filter-btn:hover {
+	border-color: var(--text-muted);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-bar-rule-filter-btn.is-active {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+}
+
+.offline-custom-linter-bar-rule-filter-btn .offline-custom-linter-bar-filter-btn-icon {
+	display: inline-flex;
+	align-items: center;
+	transform: translateY(0.75px);
+}
+
+.offline-custom-linter-bar-rule-filter-btn .offline-custom-linter-bar-filter-btn-icon svg {
+	width: 12px;
+	height: 12px;
+}
+
+.offline-custom-linter-bar-fix-label {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 2px 0 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 500;
+	user-select: none;
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.offline-custom-linter-bar-fix-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+	padding: 0 10px;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	font-weight: 500;
+	cursor: pointer;
+	flex-shrink: 0;
+	white-space: nowrap;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-bar-fix-btn:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.offline-custom-linter-proofreading-bar button.offline-custom-linter-bar-fix-btn.mod-cta,
+.offline-custom-linter-bar-fix-btn.mod-cta {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+	font-weight: 600;
+}
+
+.offline-custom-linter-proofreading-bar button.offline-custom-linter-bar-fix-btn.mod-cta:hover,
+.offline-custom-linter-bar-fix-btn.mod-cta:hover {
+	opacity: 0.9;
+}
+
+/* Drawer list inside proofreading area */
+.offline-custom-linter-proofreading-drawer {
+	max-height: var(--drawer-height, 220px);
+	overflow-y: auto;
+	overflow-anchor: none;
+	background-color: var(--background-primary);
+	position: relative;
+}
+
+.offline-custom-linter-proofreading-drawer.is-collapsed,
+.offline-custom-linter-drawer-resize-handle.is-collapsed {
+	display: none;
+}
+
+.offline-custom-linter-proofreading-drawer.is-resizing {
+	user-select: none;
+}
+
+.offline-custom-linter-proofreading-container.mod-bottom .offline-custom-linter-proofreading-drawer {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-proofreading-container.mod-top .offline-custom-linter-proofreading-drawer {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-drawer-resize-handle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 10px;
+	min-height: 10px;
+	background-color: var(--background-secondary);
+	cursor: ns-resize;
+	touch-action: none;
+	flex-shrink: 0;
+	user-select: none;
+	position: relative;
+	transition: background-color 0.15s ease;
+}
+
+.offline-custom-linter-drawer-resize-handle::before {
+	content: "";
+	position: absolute;
+	inset: -6px 0;
+}
+
+.offline-custom-linter-drawer-resize-handle:hover,
+.offline-custom-linter-drawer-resize-handle.is-active {
+	background-color: var(--background-modifier-hover);
+}
+
+.offline-custom-linter-proofreading-container.mod-bottom .offline-custom-linter-drawer-resize-handle {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-proofreading-container.mod-top .offline-custom-linter-drawer-resize-handle {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-drawer-resize-bar {
+	width: 32px;
+	height: 3px;
+	border-radius: 1.5px;
+	background-color: var(--text-faint);
+	opacity: 0.7;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-drawer-resize-handle:hover .offline-custom-linter-drawer-resize-bar,
+.offline-custom-linter-drawer-resize-handle.is-active .offline-custom-linter-drawer-resize-bar {
+	background-color: var(--interactive-accent);
+	opacity: 1;
+	width: 40px;
+}
+
+.offline-custom-linter-drawer-section-header {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 14px 2px;
+	background-color: var(--background-secondary-alt);
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	color: var(--text-muted);
+	cursor: pointer;
+	user-select: none;
+	transition: background-color 0.12s ease;
+}
+
+.offline-custom-linter-drawer-section-header:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-drawer-section-tag {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 4px;
+	border-radius: 3px;
+	font-size: 10px;
+	font-weight: 700;
+	background-color: var(--background-modifier-form-field);
+	color: var(--text-accent);
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-drawer-section-title {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.offline-custom-linter-drawer-section-title.mod-none {
+	font-style: italic;
+	opacity: 0.8;
+}
+
+.offline-custom-linter-drawer-list {
+	display: flex;
+	flex-direction: column;
+	position: relative;
+	width: 100%;
+	overflow-anchor: none;
+}
+
+.offline-custom-linter-drawer-spacer {
+	width: 100%;
+	flex-shrink: 0;
+	pointer-events: none;
+	overflow-anchor: none;
+}
+
+.offline-custom-linter-drawer-items {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	overflow-anchor: none;
+}
+
+.offline-custom-linter-drawer-empty {
+	padding: 16px;
+	text-align: center;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.offline-custom-linter-drawer-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: var(--drawer-item-height, 27px);
+	min-height: var(--drawer-item-height, 27px);
+	box-sizing: border-box;
+	padding: 0 14px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	cursor: pointer;
+	font-size: var(--font-ui-small);
+	touch-action: manipulation;
+	overflow: hidden;
+}
+
+.offline-custom-linter-drawer-item:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.offline-custom-linter-drawer-item.is-active,
+.offline-custom-linter-drawer-item.is-active:hover {
+	background-color: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+.offline-custom-linter-drawer-item.mod-error {
+	border-left: 3px solid var(--ocl-severity-error-color, var(--ocl-default-severity-error-color, var(--text-error)));
+}
+
+.offline-custom-linter-drawer-item.mod-warning {
+	border-left: 3px solid var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color, var(--text-warning)));
+}
+
+.offline-custom-linter-drawer-item.mod-info {
+	border-left: 3px solid var(--ocl-severity-info-color, var(--ocl-default-severity-info-color, var(--text-muted)));
+}
+
+.offline-custom-linter-drawer-item-loc {
+	width: var(--drawer-loc-width, auto);
+	min-width: var(--drawer-loc-width, 3ch);
+	color: var(--text-muted);
+	font-size: calc(var(--drawer-msg-font-size, var(--font-ui-small)) * 0.85);
+	font-family: var(--font-monospace);
+	text-align: right;
+	flex-shrink: 0;
+}
+
+.offline-custom-linter-drawer-item-matched,
+.offline-custom-linter-drawer-item-context {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-normal);
+	font-size: calc(var(--drawer-msg-font-size, var(--font-ui-small)) * 0.85);
+	white-space: pre;
+	flex-shrink: 0;
+	gap: 1px;
+}
+
+.offline-custom-linter-context-dim {
+	color: var(--text-muted);
+	opacity: 0.8;
+}
+
+.offline-custom-linter-context-matched {
+	color: var(--text-accent);
+	font-weight: 600;
+}
+
+.offline-custom-linter-drawer-item-msg {
+	flex: 1;
+	min-width: 0;
+	color: var(--text-normal);
+	font-size: var(--drawer-msg-font-size, var(--font-ui-small));
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.offline-custom-linter-drawer-item.is-active .offline-custom-linter-drawer-item-msg {
+	font-weight: 600;
+}
+
+.offline-custom-linter-drawer-item-count {
+	margin-left: 4px;
+	color: var(--text-muted);
+	font-size: 0.85em;
+	opacity: 0.8;
+}
+
+.offline-custom-linter-drawer-item-bracket {
+	color: var(--text-muted);
+	font-size: calc(var(--drawer-msg-font-size, var(--font-ui-small)) * 0.85);
+	opacity: 0.8;
+	flex-shrink: 0;
+	line-height: 1;
+	user-select: none;
+	margin-left: auto;
+}
+
+.offline-custom-linter-bar-scanning {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1;
+}
+
+.offline-custom-linter-bar-scanning-text {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	font-weight: 500;
+}
+
+.offline-custom-linter-bar-btn.mod-cancel-scan {
+	height: 22px;
+	padding: 0 8px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-modifier-form-field);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.offline-custom-linter-notice-scanning {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.offline-custom-linter-notice-cancel-btn {
+	padding: 2px 8px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+/* Responsive adjustments for mobile and narrow views */
+@media (width <=600px) {
+	.offline-custom-linter-proofreading-bar {
+		min-height: auto;
+		gap: 3px;
+		padding: 4px 6px;
+	}
+
+	.offline-custom-linter-bar-main {
+		gap: 3px;
+	}
+
+	.offline-custom-linter-bar-left,
+	.offline-custom-linter-bar-right {
+		gap: 3px;
+	}
+
+	.offline-custom-linter-bar-center {
+		gap: 4px;
+	}
+
+	.offline-custom-linter-bar-message {
+		font-size: var(--font-ui-smaller);
+		white-space: normal;
+		overflow-wrap: break-word;
+		overflow: hidden;
+		display: -webkit-box;
+		line-clamp: 2;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		line-height: 1.25;
+	}
+
+	.offline-custom-linter-bar-message.is-expanded {
+		display: block;
+		line-clamp: unset;
+		-webkit-line-clamp: unset;
+		overflow: hidden auto;
+		max-height: 30vh;
+		touch-action: pan-y;
+	}
+
+	.offline-custom-linter-bar-nav-btn,
+	.offline-custom-linter-bar-btn {
+		height: 24px;
+		padding: 0 5px;
+		font-size: var(--font-ui-smaller);
+	}
+
+	.offline-custom-linter-bar-btn.mod-return-cursor,
+	.offline-custom-linter-bar-btn.mod-drawer,
+	.offline-custom-linter-bar-btn.mod-rule-edit,
+	.offline-custom-linter-bar-btn.mod-settings,
+	.offline-custom-linter-bar-btn.mod-close,
+	.offline-custom-linter-bar-btn.offline-custom-linter-bar-severity {
+		width: 24px;
+		padding: 0;
+	}
+
+	.offline-custom-linter-bar-btn-text {
+		display: none;
+	}
+
+	.offline-custom-linter-bar-severity-text {
+		display: none;
+	}
+
+	.offline-custom-linter-bar-counter {
+		padding: 0 2px;
+		font-size: 11px;
+	}
+
+	.offline-custom-linter-bar-drag-handle {
+		width: 10px;
+	}
+
+	.offline-custom-linter-bar-variants {
+		gap: 4px;
+		padding: 4px 0 0;
+		flex-shrink: 0;
+	}
+
+	.offline-custom-linter-bar-fix-label {
+		padding: 0 2px;
+		font-size: 11px;
+		line-height: 20px;
+	}
+
+	.offline-custom-linter-bar-variants-divider {
+		height: 14px;
+		margin: 0 2px;
+	}
+
+	.offline-custom-linter-bar-filter-group {
+		gap: 3px;
+		padding: 3px 6px;
+		border-radius: var(--radius-s, 4px);
+	}
+
+	.offline-custom-linter-bar-filter-icon-btn {
+		width: 20px;
+		height: 20px;
+	}
+
+	.offline-custom-linter-bar-rule-filter-btn {
+		height: 20px;
+		padding: 0 6px;
+		font-size: 11px;
+	}
+
+	.offline-custom-linter-bar-rule-filter-btn .offline-custom-linter-bar-filter-btn-icon svg {
+		width: 10px;
+		height: 10px;
+	}
+
+	.offline-custom-linter-bar-variant-badge {
+		height: 20px;
+		padding: 0 6px;
+		font-size: 11px;
+	}
+
+	.offline-custom-linter-bar-fix-btn {
+		height: 20px;
+		padding: 0 6px;
+		font-size: 11px;
+	}
+
+	.offline-custom-linter-drawer-item {
+		height: var(--drawer-item-height, 25px);
+		min-height: var(--drawer-item-height, 25px);
+		padding: 1px 10px 0;
+		gap: 8px;
+	}
+
+	.offline-custom-linter-drawer-item-loc {
+		width: var(--drawer-loc-width, auto);
+		min-width: var(--drawer-loc-width, 3ch);
+	}
+
+	.offline-custom-linter-drawer-item-bracket {
+		font-size: 10px;
+		flex-shrink: 0;
+	}
+}
+
+/* Floating selection tooltip */
+.offline-custom-linter-selection-tooltip {
+	position: fixed;
+	z-index: 95;
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	padding: 4px;
+	max-width: min(480px, calc(100vw - 20px));
+	border-radius: var(--radius-m, 6px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-secondary);
+	box-shadow: var(--shadow-s, 0 4px 12px rgb(0 0 0 / 20%));
+	pointer-events: auto;
+}
+
+.offline-custom-linter-selection-tooltip-label {
+	padding: 0 4px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-weight: 500;
+	user-select: none;
+}
+
+.offline-custom-linter-selection-tooltip-btn {
+	height: 24px;
+	padding: 0 8px;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+	white-space: nowrap;
+	transition: all 0.15s ease;
+}
+
+.offline-custom-linter-selection-tooltip-btn:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.offline-custom-linter-selection-tooltip-btn.mod-cta {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent, #fff);
+	font-weight: 500;
+}
+
+.offline-custom-linter-selection-tooltip-btn.mod-cta:hover {
+	opacity: 0.9;
+}
+
+/* Modal form input visibility across all themes */
+.offline-custom-linter-modal input[type="text"],
+.offline-custom-linter-modal input[type="search"],
+.offline-custom-linter-modal textarea {
+	background-color: var(--background-modifier-form-field);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: inset 0 0 0 1px rgb(127 127 127 / 15%);
+	border-radius: var(--radius-s, 4px);
+	padding: 4px 8px;
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-modal .search-input-container input[type="search"] {
+	padding: 4px 28px 4px 34px;
+}
+
+.offline-custom-linter-modal select {
+	background-color: var(--background-modifier-form-field);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: inset 0 0 0 1px rgb(127 127 127 / 15%);
+	border-radius: var(--radius-s, 4px);
+	padding: 4px 28px 4px 10px;
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-modal input[type="text"]:focus,
+.offline-custom-linter-modal input[type="search"]:focus,
+.offline-custom-linter-modal textarea:focus,
+.offline-custom-linter-modal select:focus {
+	border-color: var(--interactive-accent);
+	box-shadow: 0 0 0 2px var(--interactive-accent-hover, rgb(100 100 255 / 25%));
+	outline: none;
+}
+
+/* Dialog modal mobile constraints to prevent overlap with OS navigation bar and status bar */
+.modal.offline-custom-linter-dialog-modal {
+	box-sizing: border-box;
+}
+
+.modal.offline-custom-linter-dialog-modal p {
+	white-space: pre-wrap;
+}
+
+@media (width <=600px) {
+	.modal.offline-custom-linter-dialog-modal,
+	.is-mobile .modal.offline-custom-linter-dialog-modal {
+		max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 56px);
+		margin-top: calc(env(safe-area-inset-top, 0px) + 20px);
+		margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 36px);
+		padding-left: 10px;
+		padding-right: 10px;
+		border-radius: var(--radius-l, 12px);
+		overflow: hidden;
+	}
+
+	.modal.offline-custom-linter-dialog-modal .modal-content,
+	.is-mobile .modal.offline-custom-linter-dialog-modal .modal-content {
+		max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 110px);
+		overflow-y: auto;
+		padding-left: 2px;
+		padding-right: 2px;
+		padding-bottom: max(env(safe-area-inset-bottom, 0px), 24px);
+		-webkit-overflow-scrolling: touch;
+	}
+
+	.offline-custom-linter-scope-container,
+	.offline-custom-linter-rules-list,
+	.offline-custom-linter-form-container {
+		margin: 6px 0 10px;
+		padding: 8px 10px;
+	}
+
+	.offline-custom-linter-rule-file-modal .offline-custom-linter-rules-list {
+		padding: 6px 8px;
+	}
+
+	.offline-custom-linter-rule-toolbar {
+		gap: 8px;
+		margin: 6px 0 10px;
+	}
+
+	.offline-custom-linter-rule-toolbar-filter-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: 100%;
+	}
+
+	.offline-custom-linter-rule-search {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+
+	.offline-custom-linter-rule-toolbar-sort {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		flex: 0 0 auto;
+	}
+
+	.offline-custom-linter-rule-toolbar-sort select {
+		min-width: 118px;
+		max-width: 140px;
+		font-size: var(--font-ui-smaller, 12px);
+		padding: 4px 24px 4px 8px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.offline-custom-linter-rule-toolbar-action-row {
+		width: 100%;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.offline-custom-linter-rule-toolbar-action-row button {
+		flex: 1 1 auto;
+		width: auto;
+		justify-content: center;
+	}
+
+	.offline-custom-linter-rule-row,
+	.is-mobile .modal .offline-custom-linter-rule-row {
+		gap: 6px;
+		padding: 10px 0;
+	}
+
+	.offline-custom-linter-rule-row .setting-item-control,
+	.is-mobile .modal .offline-custom-linter-rule-row .setting-item-control {
+		gap: 4px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container {
+		margin: 8px 0 12px;
+		padding: 12px 12px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item {
+		min-height: 34px;
+		padding: 8px 0;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-type-setting {
+		padding-bottom: 10px;
+		margin-bottom: 0;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container {
+		padding-top: 10px;
+		margin-bottom: 8px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container>.setting-item:first-child {
+		border-top: none;
+		padding-top: 0;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-dynamic-container .setting-item:last-child,
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .offline-custom-linter-exclude-phrases-setting {
+		padding-bottom: 8px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-message-dropdown-container {
+		margin-bottom: 8px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item.offline-custom-linter-nested-setting {
+		padding-bottom: 6px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item:not(.offline-custom-linter-inline-setting) .setting-item-control {
+		margin-top: 4px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item-description {
+		font-size: 11px;
+		line-height: 1.25;
+		margin-top: 1px;
+		margin-bottom: 2px;
+	}
+
+	.offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .offline-custom-linter-nested-setting-info {
+		padding-left: 10px;
+	}
+
+	.offline-custom-linter-icon-btn,
+	button.offline-custom-linter-icon-btn,
+	.setting-item-control button.offline-custom-linter-icon-btn {
+		width: 36px;
+		height: 36px;
+		min-width: 36px;
+		min-height: 36px;
+		max-width: 36px;
+		max-height: 36px;
+		padding: 0;
+		line-height: 0;
+		font-size: 0;
+		flex: 0 0 36px;
+	}
+
+	.offline-custom-linter-icon-btn svg {
+		width: 20px;
+		height: 20px;
+		margin: 0;
+	}
+}
+
+body.is-mobile .offline-custom-linter-icon-btn,
+body.is-phone .offline-custom-linter-icon-btn,
+body.is-mobile button.offline-custom-linter-icon-btn,
+body.is-phone button.offline-custom-linter-icon-btn,
+body.is-mobile .setting-item-control button.offline-custom-linter-icon-btn,
+body.is-phone .setting-item-control button.offline-custom-linter-icon-btn {
+	width: 36px;
+	height: 36px;
+	min-width: 36px;
+	min-height: 36px;
+	max-width: 36px;
+	max-height: 36px;
+	padding: 0;
+	line-height: 0;
+	font-size: 0;
+	flex: 0 0 36px;
+}
+
+body.is-mobile .offline-custom-linter-icon-btn svg,
+body.is-phone .offline-custom-linter-icon-btn svg {
+	width: 20px;
+	height: 20px;
+	margin: 0;
+}
+
+/* Rule Update Modal Styles */
+.offline-custom-linter-update-modal {
+	max-width: 760px;
+	width: 90vw;
+}
+
+.offline-custom-linter-diff-modal-title {
+	font-size: 1.35em;
+	font-weight: 700;
+	margin-bottom: 16px;
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-diff-version-tag {
+	font-size: 0.7em;
+	font-weight: normal;
+	color: var(--text-muted);
+	margin-left: 10px;
+	font-family: var(--font-monospace);
+}
+
+.offline-custom-linter-diff-scroll {
+	max-height: 55vh;
+	overflow-y: auto;
+	padding-right: 6px;
+	margin-bottom: 16px;
+}
+
+.offline-custom-linter-diff-section {
+	margin-bottom: 20px;
+}
+
+.offline-custom-linter-diff-section-heading {
+	margin: 18px 0 8px;
+	font-size: 1em;
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-diff-list {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 6px);
+	overflow: hidden;
+	background-color: var(--background-primary);
+}
+
+.offline-custom-linter-diff-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	border-left: 3px solid transparent;
+}
+
+.offline-custom-linter-diff-row:last-child {
+	border-bottom: none;
+}
+
+.offline-custom-linter-diff-row.mod-severity-error {
+	border-left-color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color, #f85149));
+}
+
+.offline-custom-linter-diff-row.mod-severity-warning {
+	border-left-color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color, #d29922));
+}
+
+.offline-custom-linter-diff-row.mod-severity-info {
+	border-left-color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color, var(--text-muted)));
+}
+
+.offline-custom-linter-diff-row-info {
+	flex: 1;
+	min-width: 0;
+}
+
+.offline-custom-linter-diff-row-id {
+	font-weight: 600;
+	font-size: 0.95em;
+	color: var(--text-normal);
+	word-break: break-all;
+	margin-bottom: 2px;
+}
+
+.offline-custom-linter-diff-row-msg {
+	font-size: 0.88em;
+	color: var(--text-normal);
+	overflow-wrap: break-word;
+	margin-bottom: 3px;
+	line-height: 1.4;
+}
+
+.offline-custom-linter-diff-row-pattern {
+	font-size: 0.8em;
+	color: var(--text-muted);
+	font-family: var(--font-monospace);
+	overflow-wrap: break-word;
+	line-height: 1.3;
+}
+
+.offline-custom-linter-diff-row-action {
+	flex-shrink: 0;
+	margin-top: 2px;
+}
+
+.offline-custom-linter-modal .offline-custom-linter-diff-row-action select {
+	min-width: 140px;
+}
+
+.offline-custom-linter-diff-changes-container {
+	margin-top: 4px;
+	padding: 6px 10px;
+	background-color: var(--background-secondary);
+	border-radius: var(--radius-s, 4px);
+	font-family: var(--font-monospace);
+	font-size: 0.82em;
+}
+
+.offline-custom-linter-diff-change-line {
+	line-height: 1.4;
+	overflow-wrap: break-word;
+}
+
+.offline-custom-linter-diff-prop-name {
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+.offline-custom-linter-diff-old {
+	color: var(--text-muted);
+	text-decoration: line-through;
+	padding: 0 2px;
+}
+
+.offline-custom-linter-diff-arrow {
+	color: var(--text-muted);
+	margin: 0 4px;
+}
+
+.offline-custom-linter-diff-new {
+	color: var(--text-normal);
+	font-weight: normal;
+	padding: 0 2px;
+}
+
+.offline-custom-linter-diff-details {
+	margin-top: 16px;
+	padding: 10px 14px;
+	background-color: var(--background-secondary);
+	border-radius: var(--radius-m, 6px);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-diff-details-summary {
+	cursor: pointer;
+	font-weight: 600;
+	font-size: 0.9em;
+	color: var(--text-muted);
+}
+
+.offline-custom-linter-diff-details-summary:hover {
+	color: var(--text-normal);
+}
+
+.offline-custom-linter-diff-unchanged-list {
+	margin: 8px 0 0 16px;
+	padding: 0;
+	font-size: 0.85em;
+	color: var(--text-muted);
+	max-height: 120px;
+	overflow-y: auto;
+}
+
+.offline-custom-linter-import-summary {
+	margin-bottom: 12px;
+	font-weight: 500;
+}
+
+.offline-custom-linter-import-error-list {
+	max-height: 200px;
+	overflow-y: auto;
+	margin: 8px 0 16px;
+	padding: 8px 12px;
+	background: var(--background-secondary);
+	border-radius: var(--radius-m, 6px);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.offline-custom-linter-import-error-item {
+	font-size: 0.85em;
+	line-height: 1.4;
+	margin-bottom: 4px;
+}
+
+.offline-custom-linter-import-error-item:last-child {
+	margin-bottom: 0;
+}
+
+.offline-custom-linter-import-error-line {
+	font-weight: 600;
+	color: var(--text-warning);
+}
+
+.offline-custom-linter-import-error-msg {
+	color: var(--text-normal);
+}

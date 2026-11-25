@@ -2,7 +2,7 @@
 	"id": "offline-custom-linter",
 	"name": "Offline Custom Linter",
 	"version": "1.0.0",
-	"minAppVersion": "1.0.0",
+	"minAppVersion": "1.8.7",
 	"description": "A lightweight, fully offline, and customizable linter. Check typos, formatting, and style consistency using regex and dictionary rules. Mobile-friendly.",
 	"author": "quels <@k-quels>",
 	"authorUrl": "https://kuma.quels.net/",

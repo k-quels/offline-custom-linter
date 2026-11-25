@@ -1,92 +1,250 @@
-# Obsidian Sample Plugin
+# Offline Custom Linter
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+English | [日本語](README_ja.md)
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+[![Obsidian Downloads](https://img.shields.io/badge/Obsidian-Community%20Plugin-7C3AED?logo=obsidian&logoColor=white)](https://obsidian.md/plugins?id=offline-custom-linter)
+[![GitHub release](https://img.shields.io/github/v/release/k-quels/offline-custom-linter?include_prereleases&color=blue)](https://github.com/k-quels/offline-custom-linter/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+**Offline Custom Linter** is a **fully offline** proofreading plugin for [Obsidian](https://obsidian.md).
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+No AI. No cloud. No PC required if you don't need one!
 
-## First time developing plugins?
+Following the rules you define, it checks and fixes typos, formatting mistakes, and spelling inconsistencies in real time—even when writing a 1,000,000-character note on mobile.
 
-Quick starting guide for new plugin devs:
+You can create rules from scratch or start from downloadable base rules and customize them to your liking.
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+It doesn't perform complex linguistic analysis or AI suggestions, but it supports your writing with a dictionary tailored to your style.
 
-## Releasing new releases
+It's a simple, somewhat old-fashioned rule-based linter, yet it has everything I need for my own writing.<br>
+If that sounds like your style, give it a try.
 
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+▼ Desktop<br>
+<img src="./doc/images/overview_en.png" width="550">
 
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
+▼ Mobile<br>
+<img src="./doc/images/overview_mobile_en.png" width="300">
 
-## Adding your plugin to the community plugin list
+---
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+## Key Features
 
-## How to use
+### 1. Fully Offline & Mobile-Friendly
+- 🔒 **Privacy-first**: All proofreading runs offline. Your notes are never sent outside your device. *(Network access is only used when you manually fetch community rules from the settings tab.)*
+- 📚 **Large-document performance**: Runs smoothly even on mobile devices with 1,000,000-character notes.
+  - *Note: If a document triggers 100,000+ issues at once, things may feel a bit sluggish until you reduce them 😔*
 
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+### 2. Flexibly Customizable Rules
 
-## Manually installing the plugin
+1. **Consistency Detection**
+   - Detects mixed spellings or variants within a document.
+   - Advanced Options
+     - **Bracket / Quote Handling**: Check inside and outside brackets separately, or exclude text inside brackets from checks.
+     - **Kanji Boundary Guard**: Intended for Japanese proofreading. Prevents false positives when a kanji is part of a compound word.
+       - Example: Prevents a `とき/時` rule from matching `時` inside `時間`.
+     - **Exclude Phrases**: Exclude specific phrases per rule.
+       - Example: Excluding `Earl Grey` in a `gray/grey` rule prevents false positives even when `gray` is used elsewhere.
+2. **Text Search**
+   - Detects and replaces exact text strings.
+   - Setting a replacement lets you fix detected issues with one click *(also supported in regex rules)*.
+3. **Regex Search**
+   - Supports JavaScript regular expressions for advanced pattern matching.
+   - *Note: To guarantee performance on massive documents, regex matching operates line by line.*
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+### 3. Live Linting & Lint Scope
+- **✒️ Live Linting**: Choose whether to check automatically as you type or only when triggered via commands.
+- **🗃️ Lint Scope**: Configure the inspection range.
+  - Scope: Choose from **Entire note**, **Current section**, or **Parallel sections**.
+  - You can also limit proofreading to lines after a specified start line.
+- These settings can be configured per note, and most can also be set as **Folder-specific defaults**.
 
-## Improve code quality with eslint
+### 4. Proofreading Bar
+- A fixed proofreading UI bar displayed at the top or bottom of the editor. Drag vertically to adjust its position or resize it.
 
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
+- ▼ Mobile Example
+  <br><img src="./doc/images/issue_list_mobile_detail_en.png" width="500"><br>
+  1. Jump to previous / next issue
+  2. Return cursor to previous position / last edit position (click again)
+  3. Filter by rule severity
+  4. Filter by rule / variant
+  5. Show / hide proofreading issue list
+  6. Open rule editor window
+  7. Open note rule settings window
 
-## Funding URL
+### 5. Rule Files
+- Loads `.md` files (with a `json` code block) or `.json` files from your configured vault rules folder.
+- 🖌️ **Built-in Rule Editor**: Create rule files and add, edit, or delete rules directly in the UI.
+  - *Note: When saved as `.md`, you can also edit rule files directly inside Obsidian.*
+  <img src="./doc/images/rule_editor_en.png" width="450">
+- 💾 **CSV / TSV Import & Export**: Export rules as UTF-8 (with BOM) CSV/TSV files.
+  - Copying TSV directly to the clipboard is also supported for editing in spreadsheet software.
+  - Re-import edited files with a diff preview.
+- Format Examples
+  - **Consistency** (`type: "consistency"`):
+    ```json
+    {"id":"consistency-us-uk-0001","type":"consistency","group":["color","colour"],"message":"Inconsistent US/UK spelling detected","severity":"info"}
+    ```
+  - **Text Search** (`type: "text"`):
+    ```json
+    {"id":"typo-example","type":"text","pattern":"teh","expected":"the","message":"Possible typo detected","severity":"warning"}
+    ```
+  - **Regex Search** (`type: "regex"`):
+    ```json
+    {"id":"double-space","type":"regex","pattern":"(?<=\\S) {2,}(?=\\S)","expected":" ","message":"Multiple spaces between words","severity":"info"}
+    ```
 
-You can include funding URLs where people who use your plugin can financially support it.
+### 6. Rule Scope Management (Global / Folder / Note)
+- 🌏 **Global Settings**: Enable or disable each loaded rule file globally.
+- 📁 **Folder-Specific Defaults**: Override default settings for notes inside specific folders:
+  - Force enable or force disable rule files
+  - Default lint scope
+  - Default live linting state
+- 🗒️ **Note-Level Overrides**: Override settings per note via the `linter-rules` frontmatter property:
+  - Enable or disable rule files
+  - Disable individual rule IDs
+  - Lint scope and live linting state
+  - *Tip: Click the settings icon on the Proofreading Bar to edit these options in a dedicated dialog.*
+  <img src="./doc/images/note_rules_en.png" width="450">
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+### 7. Community Rules
+- 🌐 **Community Rules Catalog**: Download rule files from the official repository (or a custom URL).
+- 🔄️ **Diff & Merge Updates**: When updating rules, choose additions, modifications, or deletions rule by rule.
 
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+---
+
+## Commands
+
+All commands are available from the Obsidian Command Palette:
+
+| Command                               | Description                                                               |
+| :------------------------------------ | :------------------------------------------------------------------------ |
+| **Check entire note**                 | Scans the entire note and opens the Proofreading Bar if issues are found. |
+| **Check current section**             | Scans only under the heading at the current cursor position.              |
+| **Show/hide proofreading issue list** | Toggles the list showing all detected issues.                             |
+| **Toggle proofreading bar**           | Shows or hides the Proofreading Bar in the active editor.                 |
+| **Toggle live linting**               | Enables or disables live linting.                                         |
+| **Jump to next issue**                | Moves the cursor/selection to the next issue (respects lint scope).       |
+| **Jump to previous issue**            | Moves the cursor/selection to the previous issue (respects lint scope).   |
+
+---
+
+## Included Community Rules
+
+In **Settings → Offline Custom Linter → Community rules**, you can download rule packs from the official catalog (`rules/rules.json`).
+
+*Note: To share your own rule sets, place `rules.json` and rule files in your repository and specify the custom URL in settings.*
+
+### Japanese Rules (`rules/ja/`)
+- **`50_novel_symbols.md`** (*Novel & Japanese writing conventions*)
+  - Paired `……` / `――`, spacing after `！？`, and half-width spaces in Japanese prose.
+- **`60_common_typos.md`** (*Japanese typo & doubled-particle rules*)
+  - Detects doubled particles (e.g., `にに`) and repeated punctuation typos.
+- **`70_sudachi_consistency.md`** (*Sudachi-based consistency detection*)
+  - Japanese lexical consistency pairs extracted from SudachiDict.
+- **`71_common_consistency.md`** (*Hiraku kanji & okurigana consistency*)
+  - Kanji/hiragana ("hiraku") and okurigana consistency rules (e.g., `時/とき`).
+- **`80_markdown_format.md`** (*Markdown formatting rules*)
+  - Full-width spaces and excessive consecutive blank lines.
+- **`85_tech_terms.md`** (*Tech & Web terms consistency*)
+  - IT/Web terminology consistency (e.g., `email` / `e-mail`).
+
+### English Rules (`rules/en/`)
+- **`50_punctuation_spacing.md`** (*English punctuation & formatting*)
+  - Punctuation spacing, doubled words (e.g., `the the`), and common typos.
+- **`70_us_uk_consistency.md`** (*US/UK spelling consistency*)
+  - American vs. British English spelling consistency (`color` / `colour`, `analyze` / `analyse`, etc.).
+- **`80_markdown_format.md`** (*Markdown formatting rules*)
+  - Full-width spaces and excessive consecutive blank lines.
+- **`85_tech_terms.md`** (*Tech & Web terms consistency*)
+  - IT/Web terminology consistency (e.g., `email` / `e-mail`).
+
+### Note: Community Rule File Naming
+
+The numeric prefixes in rule filenames follow the convention below.
+
+If you publish your own rule catalog, I recommend following this numbering convention to avoid conflicts.
+
+For local custom rule files, I recommend using `00`–`49`, though there is no strict restriction since the plugin only uses filenames for sorting in the rule list.
+
+```
+[00–49: User-defined rules]
+[50–: Language-specific rules]
+  ├─ 50–59: Writing conventions & punctuation
+  ├─ 60–69: Typos & misspellings
+  └─ 70–79: Consistency & terminology
+    ├─ 70: Large dictionaries
+    └─ 71: Everyday & style consistency
+[80–89: Localized common rules]
+  ├─ 80–84: Document formatting
+  └─ 85–89: Tech & Web terminology
+[90–99: Special, experimental, or project-specific]
+  └─ Reserved for future use
 ```
 
-If you have multiple URLs, you can also do:
+---
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
-```
+## Installation
 
-## API Documentation
+### From Obsidian Community Plugins
+1. Open **Settings → Community plugins** in Obsidian.
+2. Disable Restricted Mode if needed, then select **Browse**.
+3. Search for **Offline Custom Linter** and select **Install**, then **Enable**.
 
-See https://docs.obsidian.md
+### Manual Installation
+1. Download the zip archive or `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Releases](../../releases).
+2. Place them into `<YourVault>/.obsidian/plugins/offline-custom-linter/`.
+3. Reload Obsidian and enable **Offline Custom Linter** under **Settings → Community plugins**.
+
+### Quick Start After Installation
+- By default, `_settings/lint-rules` is created as the folder for storing rule files. You can change this in the plugin settings.
+- I recommend starting by downloading rule files from **Settings → Offline Custom Linter → Community rules → Fetch rules list**, then testing whether live linting underlines appear in any note.
+- Click an underline or run a command to open the Proofreading Bar.
+- If there are rules you don't want detected, you can easily disable them from the Proofreading Bar.
+
+---
+
+## Acknowledgements & Third-Party Licenses
+
+The community rule dictionaries included in this repository incorporate data extracted and reorganized from the following open-source projects and public-domain standards. I deeply appreciate the developers and contributors who made these resources available.
+
+### 1. Sudachi Synonym Dictionary
+- **Target File**: `rules/ja/70_sudachi_consistency.md`
+- **Source**: [WorksApplications/SudachiDict](https://github.com/WorksApplications/SudachiDict) (`synonyms.txt`)
+- **Copyright**: Copyright (c) 2017-2024 Works Applications Co., Ltd.
+- **License**: [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
+- **Modifications**: Filtered to exclude domain-specific terms, alphanumeric/plural noise, and extract canonical forms before converting to consistency rules. See `tools/build_sudachi_consistency.py` for details.
+
+### 2. textlint-rule-ja-hiraku
+- **Target File**: `rules/ja/71_common_consistency.md`
+- **Source**: [akiomik/textlint-rule-ja-hiraku](https://github.com/akiomik/textlint-rule-ja-hiraku)
+- **Copyright**: Copyright (c) Akiomi Kamakura
+- **License**: [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
+- **Modifications**: Extracted kanji and hiragana surface-form pairs by part of speech and reorganized them into consistency detection rules. See `tools/build_common_consistency.py` for details.
+
+### 3. Agency for Cultural Affairs — Okurigana & Official Document Guidelines
+- **Target File**: `rules/ja/71_common_consistency.md`
+- **Source**: Japanese Cabinet Notification *Okurigana no Tsukekata* (送り仮名の付け方) & Official Document Character Guidelines
+- **License**: Public Domain (official government notifications under Article 13 of the Japanese Copyright Act).
+
+### 4. SCOWL VarCon — Variant Conversion Info
+- **Target File**: `rules/en/70_us_uk_consistency.md`
+- **Source**: [SCOWL (Spell Checker Oriented Word Lists) - VarCon](http://wordlist.aspell.net/) (Version 2020.12.07)
+- **Copyright**:
+  - Copyright (c) 2000-2020 Kevin Atkinson and Benjamin Titze (MIT / BSD-style permissive license)
+  - Original Ispell word lists: Copyright (c) 1993 Geoff Kuenning (Modified BSD-style license, clause 4 removed with permission)
+- **Modifications**: Extracted US vs. UK spelling pairs (SCOWL level <= 50) and reorganized them into consistency rule groups.
+
+---
+
+## Support
+
+If you enjoy Offline Custom Linter, your support is greatly appreciated!
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-Donate-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/quels)
+
+---
+
+## License
+
+This software is released under the [MIT License](LICENSE).  
+Copyright (c) 2020-2026 quels (<@k-quels>)
