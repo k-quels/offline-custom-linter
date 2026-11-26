@@ -136,27 +136,27 @@ Obsidian のコマンドパレットから以下の操作を実行できます�
 ※ご自身で作成したルールを共有したい場合は、ご自身のリポジトリにrules.jsonとルールファイルを置けば、カスタムURLを指定してダウンロード可能になります。
 
 ### 日本語向けルール（`rules/ja/`）
-- **`50_novel_symbols.md`**（小説・文章記法）
+- **`50_novel_symbols_ja.md`**（小説・文章記法）
   - 三点リーダー・ダッシュ、`！？` 直後の空白、和文中の半角スペース検知など。
-- **`60_common_typos.md`**（日本語の入力ミス検知）
+- **`60_common_typos_ja.md`**（日本語の入力ミス検知）
   - 「にに」などの助詞の連続や、句読点の重複などの入力ミスの検出。
-- **`70_sudachi_consistency.md`**（Sudachiベース 表記ゆれ検知）
+- **`70_sudachi_consistency_ja.md`**（Sudachiベース 表記ゆれ検知）
   - Sudachi 同義語辞書から抽出した同一語彙の表記ゆれ検知辞書。
-- **`71_common_consistency.md`**（ひらく漢字・送り仮名表記ゆれ）
+- **`71_common_consistency_ja.md`**（ひらく漢字・送り仮名表記ゆれ）
   - 「時/とき」など、小説や日常文章で混在しやすい漢字の開き・送り仮名の表記ゆれ検出。
-- **`80_markdown_format.md`**（Markdown書式）
+- **`80_markdown_format_ja.md`**（Markdown書式）
   - 全角スペースの混入や3行以上の連続空行の検出。
-- **`85_tech_terms.md`**（技術・Web用語の表記ゆれ）
+- **`85_tech_terms_ja.md`**（技術・Web用語の表記ゆれ）
   - IT・Web 用語の英語表記ゆれ検出（`email` / `e-mail`など）。
 
 ### 英語向けルール（`rules/en/`）
-- **`50_punctuation_spacing.md`**（English punctuation & formatting）
+- **`50_punctuation_spacing_en.md`**（English punctuation & formatting）
   - 英語の句読点スペース、重複語（`the the` 等）、一般的な誤字の検出。
-- **`70_us_uk_consistency.md`**（US/UK spelling consistency）
+- **`70_us_uk_consistency_en.md`**（US/UK spelling consistency）
   - アメリカ英語とイギリス英語のスペル混在検出（`color` / `colour`、`analyze` / `analyse` 等）。
-- **`80_markdown_format.md`**（Markdown formatting rules）
+- **`80_markdown_format_en.md`**（Markdown formatting rules）
   - 全角スペースの混入や連続空行の検出。
-- **`85_tech_terms.md`**（Tech & Web terms consistency）
+- **`85_tech_terms_en.md`**（Tech & Web terms consistency）
   - IT・Web 用語の英語表記ゆれ検出（`email` / `e-mail`など）。
 
 ### 補足：コミュニティルールのファイル名について
@@ -209,27 +209,27 @@ Obsidian のコマンドパレットから以下の操作を実行できます�
 本リポジトリに含まれるコミュニティルール辞書には、以下のオープンソースプロジェクトおよび公的資料から抽出・再編成したデータが含まれています。貴重なデータを利用可能にしてくださっている開発者・関係者の皆様に深く感謝いたします。
 
 ### 1. Sudachi 同義語辞書
-- **対象ファイル**：`rules/ja/70_sudachi_consistency.md`
+- **対象ファイル**：`rules/ja/70_sudachi_consistency_ja.md`
 - **出典**：[WorksApplications/SudachiDict](https://github.com/WorksApplications/SudachiDict) (`synonyms.txt`)
 - **著作権**：Copyright (c) 2017-2024 Works Applications Co., Ltd.
 - **ライセンス**：[Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 - **改変内容**：Sudachi 同義語辞書から、専門分野語彙の除外、英字混在・単数複数形の除外、代表表記の抽出などのフィルタリングおよびフォーマット変換を行って収録しています。詳しい処理は`tools/build_sudachi_consistency.py`を参照してください。
 
 ### 2. textlint-rule-ja-hiraku
-- **対象ファイル**：`rules/ja/71_common_consistency.md`
+- **対象ファイル**：`rules/ja/71_common_consistency_ja.md`
 - **出典**：[akiomik/textlint-rule-ja-hiraku](https://github.com/akiomik/textlint-rule-ja-hiraku)
 - **著作権**：Copyright (c) Akiomi Kamakura
 - **ライセンス**：[Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 - **改変内容**：品詞別辞書から漢字表記と平仮名表記のペアを抽出し、表記ゆれ検知ルールとして再編成しています。詳しい処理は`tools/build_common_consistency.py`を参照してください。
 
 ### 3. 文化庁 内閣告示『送り仮名の付け方』および公用文漢字使用基準
-- **対象ファイル**：`rules/ja/71_common_consistency.md`
+- **対象ファイル**：`rules/ja/71_common_consistency_ja.md`
 - **出典**：文化庁 内閣告示『送り仮名の付け方』および公用文用字用語基準
 - **ライセンス**：パブリックドメイン（著作権法第13条に基づく国若しくは地方公共団体の機関が発する告示・公的文書）
   
 
 ### 4. SCOWL VarCon — Variant Conversion Info
-- **対象ファイル**：`rules/en/70_us_uk_consistency.md`
+- **対象ファイル**：`rules/en/70_us_uk_consistency_en.md`
 - **出典**：[SCOWL (Spell Checker Oriented Word Lists) - VarCon](http://wordlist.aspell.net/) (Version 2020.12.07)
 - **著作権**:
   - Copyright (c) 2000-2020 Kevin Atkinson and Benjamin Titze（MIT / BSD 系の寛容なライセンス）

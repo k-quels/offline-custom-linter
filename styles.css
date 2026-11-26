@@ -255,8 +255,13 @@ body {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
+	flex-wrap: wrap;
 	gap: 8px;
 	width: 100%;
+}
+
+.offline-custom-linter-rule-add-btn {
+	margin-right: auto;
 }
 
 .offline-custom-linter-rules-load-more {
@@ -2053,4 +2058,14 @@ body.is-phone .offline-custom-linter-icon-btn svg {
 
 .offline-custom-linter-import-error-msg {
 	color: var(--text-normal);
+}
+
+/* Catalog URL input width on desktop */
+.offline-custom-linter-catalog-url-input {
+	width: 360px;
+}
+
+body.is-mobile .offline-custom-linter-catalog-url-input,
+body.is-phone .offline-custom-linter-catalog-url-input {
+	width: auto;
 }

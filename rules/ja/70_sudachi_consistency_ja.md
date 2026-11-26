@@ -2,6 +2,11 @@
 
 Sudachi同義語辞書から抽出した同一語彙の表記ゆれ検知ルールです。
 
+- **出典**: [WorksApplications/SudachiDict](https://github.com/WorksApplications/SudachiDict) (`synonyms.txt`)
+- **著作権**: Copyright (c) 2017-2024 Works Applications Co., Ltd.
+- **ライセンス**: [Apache License, Version 2.0](https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/APACHE-2.0.txt)（[公式条文](https://www.apache.org/licenses/LICENSE-2.0)）
+- **改変の告知**: 元の `synonyms.txt` に対し、専門分野語彙・英字混在・単数/複数形・略語等の除外フィルタリングおよび本プラグイン用の表記ゆれ検知ルール形式への変換（改変）を行って収録しています（詳細は [NOTICE.md](https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md) を参照）。
+
 ```json
 {
   "name": "Sudachiベース 表記ゆれ検知ルール",

@@ -10,6 +10,7 @@ import { RuleUpdateModal } from './ui/RuleUpdateModal';
 import { ConfirmModal } from './ui/ConfirmModal';
 import { diffRuleFiles, mergeRuleFiles } from './rules/ruleDiff';
 import { RuleCatalogItem, LiveLintScope, ConsistencyBracketMode } from './rules/types';
+import type { InstalledRuleFileInfo } from './rules/ruleManager';
 import { DEFAULT_BRACKET_PAIRS, MAX_BRACKET_PAIRS_INPUT_LENGTH } from './linter/scanner';
 import { globalScanCache } from './linter/scanCache';
 import { DEFAULT_CATALOG_URL } from './catalog/catalogManager';
@@ -124,6 +125,72 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		}
 	}
 
+	private renderRuleFileSetting(
+		setting: Setting,
+		item: InstalledRuleFileInfo,
+		ruleName: string,
+	): void {
+		setting.settingEl.addClass('offline-custom-linter-rule-file-item');
+		if (item.parseError) {
+			setting.descEl.addClass('mod-warning');
+		} else if (item.ruleFile) {
+			const ruleFile = item.ruleFile;
+			setting.addButton((btn) => {
+				btn
+					.setIcon('pencil')
+					.setTooltip(t('BUTTON_EDIT'))
+					.onClick(() => {
+						new RuleFileModal(
+							this.app,
+							item.file,
+							ruleFile,
+							this.plugin.ruleManager,
+						).open();
+					});
+				btn.buttonEl.addClass('offline-custom-linter-icon-btn');
+			});
+		}
+
+		setting.addButton((btn) => {
+			btn
+				.setIcon('trash-2')
+				.setTooltip(t('SETTINGS_BUTTON_DELETE_RULE_FILE'))
+				.setWarning()
+				.onClick(() => {
+					new ConfirmModal(
+						this.app,
+						t('SETTINGS_CONFIRM_DELETE_RULE_FILE', {
+							name: ruleName,
+							path: item.file.path,
+						}),
+						() => {
+							void this.plugin.ruleManager
+								.deleteRuleFile(item.file)
+								.then(() => {
+									new Notice(
+										t('SETTINGS_NOTICE_RULE_FILE_DELETED', { name: ruleName }),
+									);
+									this.refresh();
+								})
+								.catch((err) => {
+									console.error('[OfflineCustomLinter] Failed to delete rule file:', err);
+								});
+						},
+						t('SETTINGS_BUTTON_DELETE_RULE_FILE'),
+					).open();
+				});
+			btn.buttonEl.addClass('offline-custom-linter-icon-btn');
+		});
+
+		if (!item.parseError) {
+			setting.addToggle((toggle) =>
+				toggle.setValue(item.enabled).onChange(async (enabled) => {
+					await this.plugin.ruleManager.toggleRuleFile(item.file.path, enabled);
+				}),
+			);
+		}
+	}
+
 	getSettingDefinitions(): Record<string, unknown>[] {
 		this.checkAndAutoLoadRules();
 		const installed = this.plugin.ruleManager.getInstalledRuleFiles();
@@ -146,35 +213,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 					name: ruleName,
 					desc,
 					render: (setting: Setting) => {
-						setting.settingEl.addClass('offline-custom-linter-rule-file-item');
-						if (item.parseError) {
-							setting.descEl.addClass('mod-warning');
-						} else {
-							if (item.ruleFile) {
-								setting.addButton((btn) => {
-									btn
-										.setIcon('pencil')
-										.setTooltip(t('BUTTON_EDIT'))
-										.onClick(() => {
-											if (item.ruleFile) {
-												new RuleFileModal(
-													this.app,
-													item.file,
-													item.ruleFile,
-													this.plugin.ruleManager,
-												).open();
-											}
-										});
-									btn.buttonEl.addClass('offline-custom-linter-icon-btn');
-								});
-							}
-
-							setting.addToggle((toggle) =>
-								toggle.setValue(item.enabled).onChange(async (enabled) => {
-									await this.plugin.ruleManager.toggleRuleFile(item.file.path, enabled);
-								}),
-							);
-						}
+						this.renderRuleFileSetting(setting, item, ruleName);
 					},
 				});
 			}
@@ -214,10 +253,18 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		catalogItemsList.push({
 			name: t('SETTINGS_CATALOG_URL'),
 			desc: t('SETTINGS_CATALOG_URL_DESC'),
-			control: {
-				type: 'text',
-				key: 'catalogUrl',
-				placeholder: DEFAULT_CATALOG_URL,
+			render: (setting: Setting) => {
+				setting.settingEl.addClass('offline-custom-linter-catalog-url-setting');
+				setting.addText((text) => {
+					text.inputEl.addClass('offline-custom-linter-catalog-url-input');
+					text
+						.setPlaceholder(DEFAULT_CATALOG_URL)
+						.setValue(this.plugin.settings.catalogUrl ?? '')
+						.onChange(async (value) => {
+							this.plugin.settings.catalogUrl = value.trim();
+							await this.plugin.saveSettings();
+						});
+				});
 			},
 		});
 
@@ -1288,36 +1335,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 				const setting = new Setting(rulesGroupEl)
 					.setName(ruleName)
 					.setDesc(desc);
-				setting.settingEl.addClass('offline-custom-linter-rule-file-item');
-
-				if (item.parseError) {
-					setting.descEl.addClass('mod-warning');
-				} else {
-					if (item.ruleFile) {
-						setting.addButton((btn) => {
-							btn
-								.setIcon('pencil')
-								.setTooltip(t('BUTTON_EDIT'))
-								.onClick(() => {
-									if (item.ruleFile) {
-										new RuleFileModal(
-											this.app,
-											item.file,
-											item.ruleFile,
-											this.plugin.ruleManager,
-										).open();
-									}
-								});
-							btn.buttonEl.addClass('offline-custom-linter-icon-btn');
-						});
-					}
-
-					setting.addToggle((toggle) =>
-						toggle.setValue(item.enabled).onChange(async (enabled) => {
-							await this.plugin.ruleManager.toggleRuleFile(item.file.path, enabled);
-						}),
-					);
-				}
+				this.renderRuleFileSetting(setting, item, ruleName);
 			}
 		}
 
@@ -1353,15 +1371,17 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		new Setting(catalogGroupEl)
 			.setName(t('SETTINGS_CATALOG_URL'))
 			.setDesc(t('SETTINGS_CATALOG_URL_DESC'))
-			.addText((text) =>
+			.setClass('offline-custom-linter-catalog-url-setting')
+			.addText((text) => {
+				text.inputEl.addClass('offline-custom-linter-catalog-url-input');
 				text
 					.setPlaceholder(DEFAULT_CATALOG_URL)
 					.setValue(this.plugin.settings.catalogUrl ?? '')
 					.onChange(async (value) => {
 						this.plugin.settings.catalogUrl = value.trim();
 						await this.plugin.saveSettings();
-					}),
-			);
+					});
+			});
 
 		new Setting(catalogGroupEl).addButton((btn) => {
 			btn

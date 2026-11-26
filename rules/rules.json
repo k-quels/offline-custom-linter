@@ -6,7 +6,7 @@
     "category": "Writing / Novel",
     "description": "三点リーダーやダッシュの2連チェック、！？直後の空白、半角スペース検知など小説・日本語執筆の基本記法ルールです。",
     "version": "1.0.0",
-    "path": "ja/50_novel_symbols.md"
+    "path": "ja/50_novel_symbols_ja.md"
   },
   {
     "id": "ja-common-typos",
@@ -15,7 +15,7 @@
     "category": "Grammar / Typo",
     "description": "助詞の連続や句読点の重複といった入力ミスの検出用辞書です。",
     "version": "1.0.0",
-    "path": "ja/60_common_typos.md"
+    "path": "ja/60_common_typos_ja.md"
   },
   {
     "id": "ja-sudachi-consistency",
@@ -24,7 +24,7 @@
     "category": "Consistency",
     "description": "Sudachi同義語辞書から抽出した表記ゆれ検出用辞書です。",
     "version": "1.0.0",
-    "path": "ja/70_sudachi_consistency.md"
+    "path": "ja/70_sudachi_consistency_ja.md"
   },
   {
     "id": "ja-common-consistency",
@@ -33,7 +33,7 @@
     "category": "Consistency",
     "description": "「時/とき」「事/こと」「行う/行なう」など、小説や日常文章で混在しやすい漢字の開き・送り仮名の表記ゆれを検出します。",
     "version": "1.0.0",
-    "path": "ja/71_common_consistency.md"
+    "path": "ja/71_common_consistency_ja.md"
   },
   {
     "id": "ja-markdown-format",
@@ -42,7 +42,7 @@
     "category": "Format",
     "description": "全角スペースの混入や3行以上の連続空行などを検出します。",
     "version": "1.0.0",
-    "path": "ja/80_markdown_format.md"
+    "path": "ja/80_markdown_format_ja.md"
   },
   {
     "id": "ja-tech-terms",
@@ -51,7 +51,7 @@
     "category": "Consistency",
     "description": "IT・Web技術用語の英語表記ゆれ（email/e-mail, plugin/plug-in, frontend/front-end等）を検出します。",
     "version": "1.0.0",
-    "path": "ja/85_tech_terms.md"
+    "path": "ja/85_tech_terms_ja.md"
   },
   {
     "id": "en-punctuation-spacing",
@@ -60,7 +60,7 @@
     "category": "Writing / Grammar",
     "description": "Detects common English punctuation spacing mistakes, doubled words (e.g. \"the the\"), and obvious typographical errors.",
     "version": "1.0.0",
-    "path": "en/50_punctuation_spacing.md"
+    "path": "en/50_punctuation_spacing_en.md"
   },
   {
     "id": "en-us-uk-consistency",
@@ -69,7 +69,7 @@
     "category": "Consistency",
     "description": "Detects inconsistent American vs British English spellings (e.g. color vs colour, analyze vs analyse, center vs centre). Sourced from SCOWL VarCon.",
     "version": "1.0.0",
-    "path": "en/70_us_uk_consistency.md"
+    "path": "en/70_us_uk_consistency_en.md"
   },
   {
     "id": "en-markdown-format",
@@ -78,7 +78,7 @@
     "category": "Format",
     "description": "Detects formatting inconsistencies such as full-width ideographic spaces and excessive consecutive empty lines.",
     "version": "1.0.0",
-    "path": "en/80_markdown_format.md"
+    "path": "en/80_markdown_format_en.md"
   },
   {
     "id": "en-tech-terms",
@@ -87,6 +87,6 @@
     "category": "Consistency",
     "description": "Detects inconsistent spelling, hyphenation, and compounding of common IT and Web terms (e.g. email / e-mail, plugin / plug-in, frontend / front-end).",
     "version": "1.0.0",
-    "path": "en/85_tech_terms.md"
+    "path": "en/85_tech_terms_en.md"
   }
 ]

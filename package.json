@@ -16,7 +16,7 @@
 		"test:e2e": "python tests/e2e/run_e2e.py"
 	},
 	"keywords": [],
-	"license": "0-BSD",
+	"license": "MIT",
 	"devDependencies": {
 		"@codemirror/lint": "^6.8.4",
 		"@codemirror/state": "^6.5.0",

@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Sudachi 表記ゆれ検知ルール (`rules/ja/70_sudachi_consistency.md`)
+## 1. Sudachi 表記ゆれ検知ルール (`rules/ja/70_sudachi_consistency_ja.md`)
 
 - **出典**: [WorksApplications/SudachiDict](https://github.com/WorksApplications/SudachiDict) (`synonyms.txt`)
 - **著作権**: Copyright (c) 2017-2024 Works Applications Co., Ltd.
@@ -13,7 +13,7 @@
 
 ---
 
-## 2. ひらく漢字・日常・送り仮名表記ゆれルール (`rules/ja/71_common_consistency.md`)
+## 2. ひらく漢字・日常・送り仮名表記ゆれルール (`rules/ja/71_common_consistency_ja.md`)
 
 - **出典 1**: [akiomik/textlint-rule-ja-hiraku](https://github.com/akiomik/textlint-rule-ja-hiraku)
   - **著作権**: Copyright (c) Akiomi Kamakura
@@ -26,7 +26,7 @@
 
 ---
 
-## 3. US/UK スペル表記ゆれ検知ルール (`rules/en/70_us_uk_consistency.md`)
+## 3. US/UK スペル表記ゆれ検知ルール (`rules/en/70_us_uk_consistency_en.md`)
 
 - **出典**: [SCOWL (Spell Checker Oriented Word Lists) - VarCon](http://wordlist.aspell.net/) (Version 2020.12.07)
 - **著作権・ライセンス**:
@@ -36,7 +36,12 @@
 
 ---
 
-## Apache License 2.0 条文抜粋
+## ライセンス条文全文 (Full License Texts)
 
-上記 Apache License 2.0 に基づく成果物のライセンス条文全文は以下を参照してください：
-http://www.apache.org/licenses/LICENSE-2.0
+第三者データのライセンス条文全文は以下のファイルに同梱しています：
+
+- **Apache License, Version 2.0**: [licenses/APACHE-2.0.txt](licenses/APACHE-2.0.txt)（[公式条文](http://www.apache.org/licenses/LICENSE-2.0)）
+- **SCOWL VarCon / Ispell License**: [licenses/SCOWL-VARCON.txt](licenses/SCOWL-VARCON.txt)
+
+> [!NOTE]
+> `WorksApplications/SudachiDict` の `LEGAL` ファイルには UniDic や NEologd に関する帰属表示が含まれていますが、これらは形態素解析辞書（`small_lex.csv` / `core_lex.csv` / `notcore_lex.csv` / `matrix.def.zip`）に対するものであり、本プラグインが利用している同義語辞書（`synonyms.txt`）には該当しないため、Apache License 2.0 第4条(d)に基づき除外しています。

@@ -14,6 +14,8 @@ export class CatalogManager {
 	private getSettings?: () => { catalogUrl?: string };
 	private defaultCatalogUrl: string;
 	private defaultRawBaseUrl: string;
+	private resolvedForInput?: string;
+	private resolvedCatalogUrl?: string;
 
 	constructor(
 		ruleManager: RuleManager,
@@ -51,38 +53,104 @@ export class CatalogManager {
 	getRawBaseUrl(): string {
 		const customCatalog = typeof this.getSettings === 'function' ? this.getSettings().catalogUrl?.trim() : undefined;
 		if (customCatalog) {
-			const lastSlash = customCatalog.lastIndexOf('/');
-			if (lastSlash > 0) {
-				return customCatalog.substring(0, lastSlash);
+			if (this.resolvedForInput === customCatalog && this.resolvedCatalogUrl) {
+				return this.extractParentUrl(this.resolvedCatalogUrl);
 			}
-			return customCatalog;
+			// If unresolved and not ending with .json, treat the URL as a directory containing rules.json.
+			if (!this.isJsonUrl(customCatalog)) {
+				return customCatalog.replace(/\/+$/, '');
+			}
+			return this.extractParentUrl(customCatalog);
 		}
 
 		return this.defaultRawBaseUrl;
 	}
 
+	private isJsonUrl(url: string): boolean {
+		try {
+			return new URL(url).pathname.toLowerCase().endsWith('.json');
+		} catch {
+			return (url.split(/[?#]/)[0] ?? '').toLowerCase().endsWith('.json');
+		}
+	}
+
+	private buildFallbackCatalogUrl(url: string): string | null {
+		if (this.isJsonUrl(url)) {
+			return null;
+		}
+		try {
+			const parsed = new URL(url);
+			parsed.pathname = `${parsed.pathname.replace(/\/+$/, '')}/rules.json`;
+			return parsed.toString();
+		} catch {
+			return `${url.replace(/\/+$/, '')}/rules.json`;
+		}
+	}
+
+	private extractParentUrl(url: string): string {
+		try {
+			const parsed = new URL(url);
+			const lastSlash = parsed.pathname.lastIndexOf('/');
+			if (lastSlash > 0) {
+				parsed.pathname = parsed.pathname.substring(0, lastSlash);
+			} else {
+				parsed.pathname = '';
+			}
+			parsed.search = '';
+			parsed.hash = '';
+			return parsed.toString().replace(/\/+$/, '');
+		} catch {
+			const lastSlash = url.lastIndexOf('/');
+			if (lastSlash > 0) {
+				return url.substring(0, lastSlash);
+			}
+			return url;
+		}
+	}
+
+	private async fetchCatalogFromUrl(url: string): Promise<RuleCatalogItem[]> {
+		const res = await requestUrl({
+			url,
+			headers: {
+				'Cache-Control': 'no-cache',
+			},
+		});
+
+		if (res.status >= 200 && res.status < 300) {
+			const items = res.json as RuleCatalogItem[];
+			if (Array.isArray(items)) {
+				return items;
+			}
+		}
+		throw new Error(`Failed to fetch catalog: HTTP ${res.status}`);
+	}
+
 	/**
 	 * Fetches the rule catalog from the remote repository via requestUrl.
+	 * If the configured URL does not end with .json and fails, falls back to `<url>/rules.json`.
 	 */
 	async fetchCatalog(): Promise<RuleCatalogItem[]> {
+		const primaryUrl = this.getCatalogUrl();
 		try {
-			const res = await requestUrl({
-				url: this.getCatalogUrl(),
-				headers: {
-					'Cache-Control': 'no-cache',
-				},
-			});
-
-			if (res.status >= 200 && res.status < 300) {
-				const items = res.json as RuleCatalogItem[];
-				if (Array.isArray(items)) {
+			const items = await this.fetchCatalogFromUrl(primaryUrl);
+			this.resolvedForInput = primaryUrl;
+			this.resolvedCatalogUrl = primaryUrl;
+			return items;
+		} catch (primaryError) {
+			const fallbackUrl = this.buildFallbackCatalogUrl(primaryUrl);
+			if (fallbackUrl && fallbackUrl !== primaryUrl) {
+				try {
+					const items = await this.fetchCatalogFromUrl(fallbackUrl);
+					this.resolvedForInput = primaryUrl;
+					this.resolvedCatalogUrl = fallbackUrl;
 					return items;
+				} catch (fallbackError) {
+					console.warn('[OfflineCustomLinter] Failed to fetch rule catalog:', fallbackError);
+					throw fallbackError;
 				}
 			}
-			throw new Error(`Failed to fetch catalog: HTTP ${res.status}`);
-		} catch (error) {
-			console.warn('[OfflineCustomLinter] Failed to fetch rule catalog:', error);
-			throw error;
+			console.warn('[OfflineCustomLinter] Failed to fetch rule catalog:', primaryError);
+			throw primaryError;
 		}
 	}
 

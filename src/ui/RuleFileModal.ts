@@ -304,7 +304,7 @@ export class RuleFileModal extends Modal {
 			cls: 'offline-custom-linter-rule-toolbar-action-row',
 		});
 
-		new ButtonComponent(actionRow)
+		const addRuleBtn = new ButtonComponent(actionRow)
 			.setButtonText(t('RULE_FILE_BUTTON_ADD_RULE'))
 			.setCta()
 			.onClick(() => {
@@ -326,6 +326,7 @@ export class RuleFileModal extends Modal {
 					},
 				).open();
 			});
+		addRuleBtn.buttonEl.addClass('offline-custom-linter-rule-add-btn');
 
 		new ButtonComponent(actionRow)
 			.setButtonText(t('RULE_FILE_BUTTON_EXPORT'))

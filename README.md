@@ -135,27 +135,27 @@ In **Settings → Offline Custom Linter → Community rules**, you can download 
 *Note: To share your own rule sets, place `rules.json` and rule files in your repository and specify the custom URL in settings.*
 
 ### Japanese Rules (`rules/ja/`)
-- **`50_novel_symbols.md`** (*Novel & Japanese writing conventions*)
+- **`50_novel_symbols_ja.md`** (*Novel & Japanese writing conventions*)
   - Paired `……` / `――`, spacing after `！？`, and half-width spaces in Japanese prose.
-- **`60_common_typos.md`** (*Japanese typo & doubled-particle rules*)
+- **`60_common_typos_ja.md`** (*Japanese typo & doubled-particle rules*)
   - Detects doubled particles (e.g., `にに`) and repeated punctuation typos.
-- **`70_sudachi_consistency.md`** (*Sudachi-based consistency detection*)
+- **`70_sudachi_consistency_ja.md`** (*Sudachi-based consistency detection*)
   - Japanese lexical consistency pairs extracted from SudachiDict.
-- **`71_common_consistency.md`** (*Hiraku kanji & okurigana consistency*)
+- **`71_common_consistency_ja.md`** (*Hiraku kanji & okurigana consistency*)
   - Kanji/hiragana ("hiraku") and okurigana consistency rules (e.g., `時/とき`).
-- **`80_markdown_format.md`** (*Markdown formatting rules*)
+- **`80_markdown_format_ja.md`** (*Markdown formatting rules*)
   - Full-width spaces and excessive consecutive blank lines.
-- **`85_tech_terms.md`** (*Tech & Web terms consistency*)
+- **`85_tech_terms_ja.md`** (*Tech & Web terms consistency*)
   - IT/Web terminology consistency (e.g., `email` / `e-mail`).
 
 ### English Rules (`rules/en/`)
-- **`50_punctuation_spacing.md`** (*English punctuation & formatting*)
+- **`50_punctuation_spacing_en.md`** (*English punctuation & formatting*)
   - Punctuation spacing, doubled words (e.g., `the the`), and common typos.
-- **`70_us_uk_consistency.md`** (*US/UK spelling consistency*)
+- **`70_us_uk_consistency_en.md`** (*US/UK spelling consistency*)
   - American vs. British English spelling consistency (`color` / `colour`, `analyze` / `analyse`, etc.).
-- **`80_markdown_format.md`** (*Markdown formatting rules*)
+- **`80_markdown_format_en.md`** (*Markdown formatting rules*)
   - Full-width spaces and excessive consecutive blank lines.
-- **`85_tech_terms.md`** (*Tech & Web terms consistency*)
+- **`85_tech_terms_en.md`** (*Tech & Web terms consistency*)
   - IT/Web terminology consistency (e.g., `email` / `e-mail`).
 
 ### Note: Community Rule File Naming
@@ -208,26 +208,26 @@ For local custom rule files, I recommend using `00`–`49`, though there is no s
 The community rule dictionaries included in this repository incorporate data extracted and reorganized from the following open-source projects and public-domain standards. I deeply appreciate the developers and contributors who made these resources available.
 
 ### 1. Sudachi Synonym Dictionary
-- **Target File**: `rules/ja/70_sudachi_consistency.md`
+- **Target File**: `rules/ja/70_sudachi_consistency_ja.md`
 - **Source**: [WorksApplications/SudachiDict](https://github.com/WorksApplications/SudachiDict) (`synonyms.txt`)
 - **Copyright**: Copyright (c) 2017-2024 Works Applications Co., Ltd.
 - **License**: [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 - **Modifications**: Filtered to exclude domain-specific terms, alphanumeric/plural noise, and extract canonical forms before converting to consistency rules. See `tools/build_sudachi_consistency.py` for details.
 
 ### 2. textlint-rule-ja-hiraku
-- **Target File**: `rules/ja/71_common_consistency.md`
+- **Target File**: `rules/ja/71_common_consistency_ja.md`
 - **Source**: [akiomik/textlint-rule-ja-hiraku](https://github.com/akiomik/textlint-rule-ja-hiraku)
 - **Copyright**: Copyright (c) Akiomi Kamakura
 - **License**: [Apache License, Version 2.0](http://www.apache.org/licenses/LICENSE-2.0)
 - **Modifications**: Extracted kanji and hiragana surface-form pairs by part of speech and reorganized them into consistency detection rules. See `tools/build_common_consistency.py` for details.
 
 ### 3. Agency for Cultural Affairs — Okurigana & Official Document Guidelines
-- **Target File**: `rules/ja/71_common_consistency.md`
+- **Target File**: `rules/ja/71_common_consistency_ja.md`
 - **Source**: Japanese Cabinet Notification *Okurigana no Tsukekata* (送り仮名の付け方) & Official Document Character Guidelines
 - **License**: Public Domain (official government notifications under Article 13 of the Japanese Copyright Act).
 
 ### 4. SCOWL VarCon — Variant Conversion Info
-- **Target File**: `rules/en/70_us_uk_consistency.md`
+- **Target File**: `rules/en/70_us_uk_consistency_en.md`
 - **Source**: [SCOWL (Spell Checker Oriented Word Lists) - VarCon](http://wordlist.aspell.net/) (Version 2020.12.07)
 - **Copyright**:
   - Copyright (c) 2000-2020 Kevin Atkinson and Benjamin Titze (MIT / BSD-style permissive license)
