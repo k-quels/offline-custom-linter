@@ -102,8 +102,8 @@ export function getRuleChanges(localRule: Rule, remoteRule: Rule): PropertyDiff[
 				newVal: remoteRule.pattern,
 			});
 		}
-		const oldCase = !!localRule.caseSensitive;
-		const newCase = !!remoteRule.caseSensitive;
+		const oldCase = localRule.caseSensitive !== false;
+		const newCase = remoteRule.caseSensitive !== false;
 		if (oldCase !== newCase) {
 			changes.push({
 				property: 'caseSensitive',
@@ -230,27 +230,7 @@ export function mergeRuleFiles(
 		const modified = modifiedMap.get(remoteRule.id);
 		if (modified) {
 			if (modified.choice === 'remote') {
-				const merged = deepCloneRule(remoteRule);
-				// Preserve local disabled state
-				if (modified.localRule.disabled !== undefined) {
-					merged.disabled = modified.localRule.disabled;
-				} else {
-					delete merged.disabled;
-				}
-
-				// Preserve and merge local excludePhrases for consistency rules
-				if (merged.type === 'consistency' && modified.localRule.type === 'consistency') {
-					const localExcludes = modified.localRule.excludePhrases ?? [];
-					const remoteExcludes = merged.excludePhrases ?? [];
-					const combined = Array.from(new Set([...remoteExcludes, ...localExcludes]));
-					if (combined.length > 0) {
-						merged.excludePhrases = combined;
-					} else {
-						delete merged.excludePhrases;
-					}
-				}
-
-				mergedRules.push(merged);
+				mergedRules.push(mergeRemoteWithLocalOverrides(remoteRule, modified.localRule));
 			} else {
 				// Keep local rule
 				mergedRules.push(deepCloneRule(modified.localRule));
@@ -260,27 +240,7 @@ export function mergeRuleFiles(
 
 		const unchanged = unchangedMap.get(remoteRule.id);
 		if (unchanged) {
-			const merged = deepCloneRule(remoteRule);
-			// Preserve local disabled state
-			if (unchanged.localRule.disabled !== undefined) {
-				merged.disabled = unchanged.localRule.disabled;
-			} else {
-				delete merged.disabled;
-			}
-
-			// Preserve and merge local excludePhrases for consistency rules
-			if (merged.type === 'consistency' && unchanged.localRule.type === 'consistency') {
-				const localExcludes = unchanged.localRule.excludePhrases ?? [];
-				const remoteExcludes = merged.excludePhrases ?? [];
-				const combined = Array.from(new Set([...remoteExcludes, ...localExcludes]));
-				if (combined.length > 0) {
-					merged.excludePhrases = combined;
-				} else {
-					delete merged.excludePhrases;
-				}
-			}
-
-			mergedRules.push(merged);
+			mergedRules.push(mergeRemoteWithLocalOverrides(remoteRule, unchanged.localRule));
 			continue;
 		}
 	}
@@ -302,9 +262,41 @@ export function mergeRuleFiles(
 }
 
 /**
- * Creates a clean deep copy of a rule object.
+ * Clones a remote rule while preserving local disabled state and merging local excludePhrases.
+ */
+function mergeRemoteWithLocalOverrides(remoteRule: Rule, localRule: Rule): Rule {
+	const merged = deepCloneRule(remoteRule);
+	if (localRule.disabled !== undefined) {
+		merged.disabled = localRule.disabled;
+	} else {
+		delete merged.disabled;
+	}
+
+	if (merged.type === 'consistency' && localRule.type === 'consistency') {
+		const localExcludes = localRule.excludePhrases ?? [];
+		const remoteExcludes = merged.excludePhrases ?? [];
+		const combined = Array.from(new Set([...remoteExcludes, ...localExcludes]));
+		if (combined.length > 0) {
+			merged.excludePhrases = combined;
+		} else {
+			delete merged.excludePhrases;
+		}
+	}
+
+	return merged;
+}
+
+/**
+ * Creates a clean deep copy of a rule object without JSON serialization overhead.
  */
 function deepCloneRule(rule: Rule): Rule {
-	return JSON.parse(JSON.stringify(rule)) as Rule;
+	if (rule.type === 'consistency') {
+		return {
+			...rule,
+			group: [...rule.group],
+			...(rule.excludePhrases ? { excludePhrases: [...rule.excludePhrases] } : {}),
+		};
+	}
+	return { ...rule };
 }
 

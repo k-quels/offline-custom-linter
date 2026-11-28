@@ -73,13 +73,17 @@ export class RuleExportModal extends Modal {
 
 		// Cancel button
 		new Setting(contentEl).addButton((btn) =>
-			btn.setButtonText(t('BUTTON_CANCEL_SCAN')).onClick(() => {
+			btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
 				this.close();
 			}),
 		);
 	}
 
-	private async getExportFolderPath(): Promise<string> {
+	onClose(): void {
+		this.contentEl.empty();
+	}
+
+	private getExportFolderPath(): string {
 		const settings = this.ruleManager.getPluginSettings();
 		const configuredFolder = settings.exportFolderPath?.trim();
 		if (configuredFolder) {
@@ -90,7 +94,7 @@ export class RuleExportModal extends Modal {
 	}
 
 	private async exportToFile(ext: 'csv' | 'tsv', delimiter: DelimiterType): Promise<void> {
-		const folderPath = await this.getExportFolderPath();
+		const folderPath = this.getExportFolderPath();
 		const baseName = this.file.basename;
 		const targetPath = folderPath ? normalizePath(`${folderPath}/${baseName}.${ext}`) : `${baseName}.${ext}`;
 
@@ -111,7 +115,7 @@ export class RuleExportModal extends Modal {
 				this.close();
 			} catch (err: unknown) {
 				const errMsg = err instanceof Error ? err.message : String(err);
-				new Notice(`Export failed: ${errMsg}`);
+				new Notice(t('NOTICE_EXPORT_FAILED', { error: errMsg }));
 			}
 		};
 
@@ -141,7 +145,7 @@ export class RuleExportModal extends Modal {
 				this.close();
 			} catch (err: unknown) {
 				const errMsg = err instanceof Error ? err.message : String(err);
-				new Notice(`Copy failed: ${errMsg}`);
+				new Notice(t('NOTICE_COPY_FAILED', { error: errMsg }));
 			}
 		};
 

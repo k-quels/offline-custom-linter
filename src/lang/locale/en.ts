@@ -92,6 +92,8 @@ const en = {
 	SETTINGS_BUTTON_DOWNLOAD_RULE: 'Download',
 	SETTINGS_BUTTON_UPDATE_RULE: 'Update',
 	SETTINGS_BUTTON_RULE_UP_TO_DATE: 'Up to date',
+	SETTINGS_CATALOG_META_AUTHOR: 'by {author}',
+	SETTINGS_CATALOG_META_VERSION: 'v{version}',
 	SETTINGS_NOTICE_RULE_UPDATE_NO_DIFF: 'Rule contents are already up to date. Version updated.',
 	SETTINGS_NOTICE_RULE_DOWNLOADED: 'Rule "{name}" downloaded successfully.',
 	NOTICE_RULE_DOWNLOAD_ERROR: 'Failed to download rule "{name}".',
@@ -122,7 +124,6 @@ const en = {
 	PROOFREADING_DRAWER_TOOLTIP: 'Toggle proofreading issue list',
 	PROOFREADING_DRAWER_HIDE: 'Hide list',
 	PROOFREADING_CLOSE: 'Close proofreading bar',
-	PROOFREADING_FILTER_TOOLTIP: 'Filter by all variants of this rule',
 	PROOFREADING_FILTER_ALL_VARIANTS_TOOLTIP: 'Filter by all variants of this rule',
 	PROOFREADING_FILTER_CLEAR_TOOLTIP: 'Clear filter',
 	PROOFREADING_FILTER_RULE_BUTTON: 'Same rule ({count})',
@@ -130,8 +131,8 @@ const en = {
 	PROOFREADING_FILTER_INCLUDE_VARIANT_TOOLTIP: 'Click to include "{text}"',
 	PROOFREADING_FILTER_EXCLUDE_VARIANT_TOOLTIP: 'Click to exclude "{text}"',
 	PROOFREADING_VARIANT_FILTER_TOOLTIP: 'Filter by "{text}"',
-	PROOFREADING_VARIANT_FILTER_ICON_TOOLTIP: 'Filter by all variants of this rule',
 	PROOFREADING_SETTINGS_TOOLTIP: 'Proofreading rules for this note',
+	PROOFREADING_LINE_COL_TOOLTIP: 'Line {line}, Col {col}',
 	PROOFREADING_DRAG_HANDLE_TOOLTIP: 'Drag vertically to adjust position',
 	PROOFREADING_RETURN_CURSOR_TOOLTIP: 'Return to last cursor position',
 	PROOFREADING_RETURN_EDIT_CURSOR_TOOLTIP: 'Return to last edit position',
@@ -272,7 +273,7 @@ const en = {
 	RULE_UPDATE_CHOICE_LOCAL: 'Keep local',
 	RULE_UPDATE_BUTTON_APPLY: 'Apply update',
 	RULE_UPDATE_BUTTON_OVERWRITE: 'Overwrite completely with remote',
-	RULE_UPDATE_CONFIRM_OVERWRITE: 'Are you sure you want to completely overwrite vault rules with remote?\\\\nAll local modifications and custom rules will be discarded.',
+	RULE_UPDATE_CONFIRM_OVERWRITE: 'Are you sure you want to completely overwrite vault rules with remote?\nAll local modifications and custom rules will be discarded.',
 	RULE_UPDATE_SUCCESS: 'Successfully updated "{name}".',
 
 	// Common Buttons, Statuses & Severity Labels
@@ -282,7 +283,6 @@ const en = {
 	BUTTON_CONFIRM_OK: 'OK',
 	BUTTON_COPY: 'Copy',
 	BUTTON_QUICK_FIX: 'Fix',
-	BUTTON_SELECT_FOLDER: 'Select folder',
 	SEVERITY_INFO: 'Info',
 	SEVERITY_WARNING: 'Warning',
 	SEVERITY_ERROR: 'Error',
@@ -325,6 +325,14 @@ const en = {
 	RULE_IMPORT_ERROR_DESC: 'Failed to import due to the following errors:',
 	NOTICE_IMPORT_SUCCESS: 'Successfully imported {count} rules.',
 	NOTICE_NO_CSV_TSV_FOUND: 'No CSV or TSV files found in the vault.',
+	CREATE_RULE_FILE_ERROR_EMPTY_NAME: 'Please enter a file name.',
+	NOTICE_READ_FILE_FAILED: 'Failed to read file: {error}',
+	NOTICE_EXPORT_FAILED: 'Export failed: {error}',
+	NOTICE_COPY_FAILED: 'Copy failed: {error}',
+	NOTICE_IMPORT_FAILED: 'Import failed: {error}',
+	RULE_IMPORT_ERROR_LINE_PREFIX: '[Line {line}] ',
+	RULE_DIFF_EMPTY_VALUE: '(Empty)',
+	RULE_DIFF_DISABLED_BADGE: ' [OFF]',
 };
 
 export default en;

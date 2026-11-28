@@ -95,6 +95,11 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 	private catalogItems: RuleCatalogItem[] = [];
 	private isFetchingCatalog = false;
 	private isAutoLoadingRules = false;
+	private hasAttemptedInitialLoad = false;
+	private isDirty = false;
+	private saveDebounceTimer: number | null = null;
+	private matcherDebounceTimer: number | null = null;
+	private activeSuggests: FolderSuggest[] = [];
 
 	constructor(app: App, plugin: OfflineCustomLinterPlugin) {
 		super(app, plugin);
@@ -106,8 +111,55 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		});
 	}
 
+	private scheduleSaveSettings(delayMs = 300): void {
+		if (this.saveDebounceTimer !== null) {
+			window.clearTimeout(this.saveDebounceTimer);
+		}
+		this.saveDebounceTimer = window.setTimeout(() => {
+			this.saveDebounceTimer = null;
+			void this.plugin.saveSettings();
+		}, delayMs);
+	}
+
+	private scheduleRefreshConsistencyMatcher(delayMs = 400): void {
+		if (this.matcherDebounceTimer !== null) {
+			window.clearTimeout(this.matcherDebounceTimer);
+		}
+		this.matcherDebounceTimer = window.setTimeout(() => {
+			this.matcherDebounceTimer = null;
+			this.plugin.ruleManager.refreshConsistencyMatcher();
+		}, delayMs);
+	}
+
+	private flushPendingDebounces(): void {
+		if (this.saveDebounceTimer !== null) {
+			window.clearTimeout(this.saveDebounceTimer);
+			this.saveDebounceTimer = null;
+			void this.plugin.saveSettings();
+		}
+		if (this.matcherDebounceTimer !== null) {
+			window.clearTimeout(this.matcherDebounceTimer);
+			this.matcherDebounceTimer = null;
+			this.plugin.ruleManager.refreshConsistencyMatcher();
+		}
+	}
+
+	private cleanupSuggests(): void {
+		for (const suggest of this.activeSuggests) {
+			suggest.close();
+		}
+		this.activeSuggests = [];
+	}
+
+	hide(): void {
+		this.flushPendingDebounces();
+		this.cleanupSuggests();
+		super.hide();
+	}
+
 	private checkAndAutoLoadRules(): void {
-		if (this.isAutoLoadingRules) return;
+		if (this.isAutoLoadingRules || this.hasAttemptedInitialLoad) return;
+		this.hasAttemptedInitialLoad = true;
 		if (this.plugin.ruleManager.getInstalledRuleFiles().length === 0) {
 			this.isAutoLoadingRules = true;
 			void this.plugin.ruleManager
@@ -192,6 +244,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 	}
 
 	getSettingDefinitions(): Record<string, unknown>[] {
+		this.isDirty = false;
 		this.checkAndAutoLoadRules();
 		const installed = this.plugin.ruleManager.getInstalledRuleFiles();
 		const ruleItems: Record<string, unknown>[] = [];
@@ -260,9 +313,9 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 					text
 						.setPlaceholder(DEFAULT_CATALOG_URL)
 						.setValue(this.plugin.settings.catalogUrl ?? '')
-						.onChange(async (value) => {
+						.onChange((value) => {
 							this.plugin.settings.catalogUrl = value.trim();
-							await this.plugin.saveSettings();
+							this.scheduleSaveSettings();
 						});
 				});
 			},
@@ -296,8 +349,10 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 
 		for (const catItem of this.catalogItems) {
 			const statusInfo = this.plugin.catalogManager.getRuleStatus(catItem);
-			const authorDesc = catItem.author ? `by ${catItem.author}` : '';
-			const versionDesc = `v${catItem.version}`;
+			const authorDesc = catItem.author
+				? t('SETTINGS_CATALOG_META_AUTHOR', { author: catItem.author })
+				: '';
+			const versionDesc = t('SETTINGS_CATALOG_META_VERSION', { version: catItem.version });
 			const metaText = [authorDesc, versionDesc].filter(Boolean).join(' • ');
 			const fullDesc = metaText ? `${catItem.description} (${metaText})` : catItem.description;
 
@@ -492,11 +547,11 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 						render: (setting: Setting) => {
 							setting.addText((text) => {
 								text
-									.setPlaceholder('_settings/lint-rules')
+									.setPlaceholder(DEFAULT_SETTINGS.rulesFolderPath)
 									.setValue(this.plugin.settings.rulesFolderPath);
 
 								const applyRulesFolder = async (folderPath: string) => {
-									const trimmed = folderPath.trim() || '_settings/lint-rules';
+									const trimmed = folderPath.trim() || DEFAULT_SETTINGS.rulesFolderPath;
 									if (trimmed === this.plugin.settings.rulesFolderPath) return;
 									this.plugin.settings.rulesFolderPath = trimmed;
 									text.setValue(trimmed);
@@ -516,9 +571,11 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 									}
 								});
 
-								new FolderSuggest(this.app, text.inputEl, (folderPath) => {
-									void applyRulesFolder(folderPath);
-								});
+								this.activeSuggests.push(
+									new FolderSuggest(this.app, text.inputEl, (folderPath) => {
+										void applyRulesFolder(folderPath);
+									}),
+								);
 							});
 						},
 					},
@@ -550,9 +607,11 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 									}
 								});
 
-								new FolderSuggest(this.app, text.inputEl, (folderPath) => {
-									void applyExportFolder(folderPath);
-								});
+								this.activeSuggests.push(
+									new FolderSuggest(this.app, text.inputEl, (folderPath) => {
+										void applyExportFolder(folderPath);
+									}),
+								);
 							});
 						},
 					},
@@ -842,7 +901,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 				const num = typeof value === 'number' ? value : parseInt(value as string, 10);
 				if (!isNaN(num) && num >= 100) {
 					this.plugin.settings.debounceMs = num;
-					await this.plugin.saveSettings();
+					this.scheduleSaveSettings();
 				}
 				break;
 			}
@@ -857,17 +916,17 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 				break;
 			case 'proofreadingBarOffsetY':
 				this.plugin.settings.proofreadingBarOffsetY = value as number;
-				await this.plugin.saveSettings();
+				this.scheduleSaveSettings();
 				this.plugin.proofreadingManager?.updateLayoutAll();
 				break;
 			case 'drawerContextChars':
 				this.plugin.settings.drawerContextChars = value as number;
-				await this.plugin.saveSettings();
+				this.scheduleSaveSettings();
 				this.plugin.proofreadingManager?.refreshDrawerAll();
 				break;
 			case 'drawerHeight':
 				this.plugin.settings.drawerHeight = value as number;
-				await this.plugin.saveSettings();
+				this.scheduleSaveSettings();
 				this.plugin.proofreadingManager?.updateDrawerHeightAll();
 				break;
 			case 'drawerShowSection':
@@ -884,7 +943,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 				break;
 			case 'drawerMessageFontSize':
 				this.plugin.settings.drawerMessageFontSize = value as number;
-				await this.plugin.saveSettings();
+				this.scheduleSaveSettings();
 				this.plugin.proofreadingManager?.updateDrawerStyleAll();
 				break;
 			case 'consistencyBracketMode':
@@ -898,8 +957,8 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 					0,
 					MAX_BRACKET_PAIRS_INPUT_LENGTH,
 				);
-				await this.plugin.saveSettings();
-				this.plugin.ruleManager.refreshConsistencyMatcher();
+				this.scheduleSaveSettings();
+				this.scheduleRefreshConsistencyMatcher();
 				break;
 			case 'consistencyKanjiBoundary':
 				this.plugin.settings.consistencyKanjiBoundary = value as boolean;
@@ -908,7 +967,7 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 				break;
 			case 'catalogUrl':
 				this.plugin.settings.catalogUrl = (value as string).trim();
-				await this.plugin.saveSettings();
+				this.scheduleSaveSettings();
 				break;
 			default:
 				return;
@@ -936,672 +995,152 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		window.setTimeout(() => this.updateDisabledSettingItems(), 0);
 	}
 
-	refresh(): void {
-		const superTab = this as unknown as { update?: () => void };
-		if (typeof superTab.update === 'function') {
-			superTab.update();
-		} else {
-			this.display();
+	renderTab(): void {
+		const protoRenderTab = (PluginSettingTab.prototype as unknown as { renderTab?: () => void })
+			.renderTab;
+		if (typeof protoRenderTab === 'function') {
+			protoRenderTab.call(this);
+		}
+		if (this.isDirty) {
+			this.isDirty = false;
+			const protoUpdate = (PluginSettingTab.prototype as unknown as { update?: () => void }).update;
+			if (typeof protoUpdate === 'function') {
+				protoUpdate.call(this);
+			}
 		}
 		this.updateDisabledSettingItems();
 		window.setTimeout(() => this.updateDisabledSettingItems(), 0);
 	}
 
+	refresh(): void {
+		if (!this.containerEl.isConnected) {
+			this.isDirty = true;
+			return;
+		}
+		this.isDirty = false;
+		const protoUpdate = (PluginSettingTab.prototype as unknown as { update?: () => void }).update;
+		if (typeof protoUpdate === 'function') {
+			protoUpdate.call(this);
+			this.updateDisabledSettingItems();
+			window.setTimeout(() => this.updateDisabledSettingItems(), 0);
+		} else {
+			this.display();
+		}
+	}
+
+	/**
+	 * Fallback renderer for Obsidian versions prior to v1.13 (which do not support getSettingDefinitions).
+	 * Renders the exact same definitions returned by getSettingDefinitions() to keep a single source of truth.
+	 */
 	display(): void {
-		this.checkAndAutoLoadRules();
+		this.cleanupSuggests();
 		const { containerEl } = this;
 		containerEl.empty();
 		containerEl.addClass('offline-custom-linter-settings');
 
-		// 1. General settings section
-		const generalGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-
-		new Setting(generalGroupEl)
-			.setName(t('SETTINGS_RULES_FOLDER'))
-			.setDesc(t('SETTINGS_RULES_FOLDER_DESC'))
-			.addText((text) => {
-				text
-					.setPlaceholder('_settings/lint-rules')
-					.setValue(this.plugin.settings.rulesFolderPath);
-
-				const applyRulesFolder = async (folderPath: string) => {
-					const trimmed = folderPath.trim() || '_settings/lint-rules';
-					if (trimmed === this.plugin.settings.rulesFolderPath) return;
-					this.plugin.settings.rulesFolderPath = trimmed;
-					text.setValue(trimmed);
-					await this.plugin.saveSettings();
-					await this.plugin.ruleManager.ensureRulesFolder();
-					await this.plugin.ruleManager.loadRules();
-				};
-
-				text.inputEl.addEventListener('blur', () => {
-					void applyRulesFolder(text.inputEl.value);
-				});
-
-				text.inputEl.addEventListener('keydown', (e) => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						text.inputEl.blur();
-					}
-				});
-
-				new FolderSuggest(this.app, text.inputEl, (folderPath) => {
-					void applyRulesFolder(folderPath);
-				});
-			});
-
-		new Setting(generalGroupEl)
-			.setName(t('SETTINGS_EXPORT_FOLDER'))
-			.setDesc(t('SETTINGS_EXPORT_FOLDER_DESC'))
-			.addText((text) => {
-				text
-					.setPlaceholder(t('SETTINGS_EXPORT_FOLDER_PLACEHOLDER'))
-					.setValue(this.plugin.settings.exportFolderPath ?? '');
-
-				const applyExportFolder = async (folderPath: string) => {
-					const trimmed = folderPath.trim();
-					if (trimmed === (this.plugin.settings.exportFolderPath ?? '')) return;
-					this.plugin.settings.exportFolderPath = trimmed;
-					text.setValue(trimmed);
-					await this.plugin.saveSettings();
-				};
-
-				text.inputEl.addEventListener('blur', () => {
-					void applyExportFolder(text.inputEl.value);
-				});
-
-				text.inputEl.addEventListener('keydown', (e) => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						text.inputEl.blur();
-					}
-				});
-
-				new FolderSuggest(this.app, text.inputEl, (folderPath) => {
-					void applyExportFolder(folderPath);
-				});
-			});
-
-		const liveLintScopeSetting = new Setting(generalGroupEl)
-			.setName(t('SETTINGS_LIVE_LINT_SCOPE'))
-			.setDesc(t('SETTINGS_LIVE_LINT_SCOPE_DESC'))
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption('entire', t('OPTION_SCOPE_ENTIRE'))
-					.addOption('section', t('OPTION_SCOPE_SECTION'))
-					.addOption('parallel-section', t('OPTION_SCOPE_PARALLEL_SECTION'))
-					.setValue(this.plugin.settings.liveLintScope)
-					.onChange(async (value) => {
-						this.plugin.settings.liveLintScope = value as LiveLintScope;
-						await this.plugin.saveSettings();
-						this.plugin.linterManager?.reconfigureAll(
-							this.plugin.app,
-							this.plugin.settings.liveLintEnabled,
-						);
-					});
-			});
-		liveLintScopeSetting.settingEl.toggleClass(
-			'offline-custom-linter-setting-hidden',
-			!this.plugin.settings.liveLintEnabled,
-		);
-
-		new Setting(generalGroupEl)
-			.setName(t('SETTINGS_IGNORE_FRONTMATTER'))
-			.setDesc(t('SETTINGS_IGNORE_FRONTMATTER_DESC'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.ignoreFrontmatter ?? true)
-					.onChange(async (value) => {
-						this.plugin.settings.ignoreFrontmatter = value;
-						await this.plugin.saveSettings();
-						globalScanCache.bumpRulesRevision();
-						this.plugin.linterManager?.clearDocumentStates();
-						this.plugin.linterManager?.reconfigureAll(
-							this.plugin.app,
-							this.plugin.settings.liveLintEnabled,
-						);
-					}),
-			);
-
-		let debounceSetting: Setting | null = null;
-
-		new Setting(generalGroupEl)
-			.setName(t('SETTINGS_LIVE_LINT'))
-			.setDesc(t('SETTINGS_LIVE_LINT_DESC'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.liveLintEnabled)
-					.onChange(async (value) => {
-						this.plugin.settings.liveLintEnabled = value;
-						await this.plugin.saveSettings();
-						this.plugin.toggleLiveLint(value);
-						liveLintScopeSetting.settingEl.toggleClass(
-							'offline-custom-linter-setting-hidden',
-							!value,
-						);
-						debounceSetting?.settingEl.toggleClass(
-							'offline-custom-linter-setting-hidden',
-							!value,
-						);
-					}),
-			);
-
-		debounceSetting = new Setting(generalGroupEl)
-			.setName(t('SETTINGS_DEBOUNCE'))
-			.setDesc(t('SETTINGS_DEBOUNCE_DESC'))
-			.addText((text) =>
-				text
-					.setPlaceholder('500')
-					.setValue(String(this.plugin.settings.debounceMs))
-					.onChange(async (value) => {
-						const num = parseInt(value, 10);
-						if (!isNaN(num) && num >= 100) {
-							this.plugin.settings.debounceMs = num;
-							await this.plugin.saveSettings();
-						}
-					}),
-			);
-		debounceSetting.settingEl.toggleClass(
-			'offline-custom-linter-setting-hidden',
-			!this.plugin.settings.liveLintEnabled,
-		);
-
-		// 2. Proofreading bar section
-		const proofGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_HEADING_PROOFREADING_BAR'))
-			.setHeading();
-
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_PROOFREADING_BAR_POSITION'))
-			.setDesc(t('SETTINGS_PROOFREADING_BAR_POSITION_DESC'))
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption('top', t('SETTINGS_OPTION_POSITION_TOP'))
-					.addOption('bottom', t('SETTINGS_OPTION_POSITION_BOTTOM'))
-					.setValue(this.plugin.settings.proofreadingBarPosition)
-					.onChange(async (value) => {
-						this.plugin.settings.proofreadingBarPosition = value as ProofreadingBarPosition;
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.updatePosition(value as ProofreadingBarPosition);
-						this.plugin.linterManager?.reconfigureAll(
-							this.plugin.app,
-							this.plugin.settings.liveLintEnabled,
-						);
-					});
-			});
-
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_PROOFREADING_BAR_OFFSET_Y'))
-			.setDesc(t('SETTINGS_PROOFREADING_BAR_OFFSET_Y_DESC'))
-			.addSlider((slider) =>
-				slider
-					.setLimits(0, 300, 5)
-					.setValue(this.plugin.settings.proofreadingBarOffsetY)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						this.plugin.settings.proofreadingBarOffsetY = value;
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.updateLayoutAll();
-					}),
-			);
-
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_DRAWER_CONTEXT_CHARS'))
-			.setDesc(t('SETTINGS_DRAWER_CONTEXT_CHARS_DESC'))
-			.addSlider((slider) =>
-				slider
-					.setLimits(0, 10, 1)
-					.setValue(this.plugin.settings.drawerContextChars ?? 2)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						this.plugin.settings.drawerContextChars = value;
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.refreshDrawerAll();
-					}),
-			);
-
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_DRAWER_HEIGHT'))
-			.setDesc(t('SETTINGS_DRAWER_HEIGHT_DESC'))
-			.addSlider((slider) =>
-				slider
-					.setLimits(80, 400, 10)
-					.setValue(this.plugin.settings.drawerHeight ?? 220)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						this.plugin.settings.drawerHeight = value;
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.updateDrawerHeightAll();
-					}),
-			);
-
-		let sectionMaxLevelSetting: Setting | null = null;
-
-		new Setting(proofGroupEl)
-			.setName(t('SETTINGS_DRAWER_SHOW_SECTION'))
-			.setDesc(t('SETTINGS_DRAWER_SHOW_SECTION_DESC'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.drawerShowSection ?? true)
-					.onChange(async (value) => {
-						this.plugin.settings.drawerShowSection = value;
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.refreshDrawerAll();
-						sectionMaxLevelSetting?.settingEl.toggleClass(
-							'offline-custom-linter-setting-hidden',
-							!value,
-						);
-					}),
-			);
-
-		sectionMaxLevelSetting = new Setting(proofGroupEl)
-			.setName(t('SETTINGS_DRAWER_SECTION_MAX_LEVEL'))
-			.setDesc(t('SETTINGS_DRAWER_SECTION_MAX_LEVEL_DESC'))
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption('1', 'H1')
-					.addOption('2', 'H2 (H1-H2)')
-					.addOption('3', 'H3 (H1-H3)')
-					.addOption('4', 'H4 (H1-H4)')
-					.addOption('5', 'H5 (H1-H5)')
-					.addOption('6', 'H6 (H1-H6)')
-					.setValue(String(this.plugin.settings.drawerSectionMaxLevel ?? 1))
-					.onChange(async (value) => {
-						this.plugin.settings.drawerSectionMaxLevel = parseInt(value, 10);
-						await this.plugin.saveSettings();
-						this.plugin.proofreadingManager?.refreshDrawerAll();
-					});
-			});
-		sectionMaxLevelSetting.settingEl.toggleClass(
-			'offline-custom-linter-setting-hidden',
-			!(this.plugin.settings.drawerShowSection ?? true),
-		);
-
-		this.configureDrawerFontSizeSetting(
-			new Setting(proofGroupEl)
-				.setName(t('SETTINGS_DRAWER_MESSAGE_FONT_SIZE'))
-				.setDesc(t('SETTINGS_DRAWER_MESSAGE_FONT_SIZE_DESC')),
-		);
-
-		this.configureSeverityColorSetting(
-			new Setting(proofGroupEl)
-				.setName(t('SETTINGS_SEVERITY_COLOR_ERROR'))
-				.setDesc(t('SETTINGS_SEVERITY_COLOR_ERROR_DESC')),
-			'severityColorError',
-			'--ocl-default-severity-error-color',
-			'#e93147',
-		);
-
-		this.configureSeverityColorSetting(
-			new Setting(proofGroupEl)
-				.setName(t('SETTINGS_SEVERITY_COLOR_WARNING'))
-				.setDesc(t('SETTINGS_SEVERITY_COLOR_WARNING_DESC')),
-			'severityColorWarning',
-			'--ocl-default-severity-warning-color',
-			'#ec7500',
-		);
-
-		this.configureSeverityColorSetting(
-			new Setting(proofGroupEl)
-				.setName(t('SETTINGS_SEVERITY_COLOR_INFO'))
-				.setDesc(t('SETTINGS_SEVERITY_COLOR_INFO_DESC')),
-			'severityColorInfo',
-			'--ocl-default-severity-info-color',
-			'#888888',
-		);
-
-		// 3. Consistency check section
-		const consistencyGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(consistencyGroupEl)
-			.setName(t('SETTINGS_HEADING_CONSISTENCY'))
-			.setHeading();
-
-		const currentBracketMode = this.plugin.settings.consistencyBracketMode ?? 'ignore';
-		let bracketPairsSetting: Setting | null = null;
-
-		new Setting(consistencyGroupEl)
-			.setName(t('SETTINGS_CONSISTENCY_BRACKET_MODE'))
-			.setDesc(t('SETTINGS_CONSISTENCY_BRACKET_MODE_DESC'))
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption('ignore', t('SETTINGS_OPTION_BRACKET_MODE_IGNORE'))
-					.addOption('separate', t('SETTINGS_OPTION_BRACKET_MODE_SEPARATE'))
-					.addOption('exclude', t('SETTINGS_OPTION_BRACKET_MODE_EXCLUDE'))
-					.setValue(currentBracketMode)
-					.onChange(async (value) => {
-						this.plugin.settings.consistencyBracketMode = value as ConsistencyBracketMode;
-						await this.plugin.saveSettings();
-						this.plugin.ruleManager.refreshConsistencyMatcher();
-						bracketPairsSetting?.settingEl.toggleClass(
-							'offline-custom-linter-setting-hidden',
-							value === 'ignore',
-						);
-					});
-			});
-
-		bracketPairsSetting = new Setting(consistencyGroupEl)
-			.setName(t('SETTINGS_BRACKET_PAIRS'))
-			.setDesc(t('SETTINGS_BRACKET_PAIRS_DESC'))
-			.addText((text) => {
-				text.inputEl.maxLength = MAX_BRACKET_PAIRS_INPUT_LENGTH;
-				text
-					.setPlaceholder(DEFAULT_BRACKET_PAIRS)
-					.setValue(this.plugin.settings.bracketPairs ?? DEFAULT_BRACKET_PAIRS)
-					.onChange(async (value) => {
-						this.plugin.settings.bracketPairs = value.slice(0, MAX_BRACKET_PAIRS_INPUT_LENGTH);
-						await this.plugin.saveSettings();
-						this.plugin.ruleManager.refreshConsistencyMatcher();
-					});
-			});
-		bracketPairsSetting.settingEl.toggleClass(
-			'offline-custom-linter-setting-hidden',
-			currentBracketMode === 'ignore',
-		);
-
-		new Setting(consistencyGroupEl)
-			.setName(t('SETTINGS_CONSISTENCY_KANJI_BOUNDARY'))
-			.setDesc(t('SETTINGS_CONSISTENCY_KANJI_BOUNDARY_DESC'))
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.consistencyKanjiBoundary ?? true)
-					.onChange(async (value) => {
-						this.plugin.settings.consistencyKanjiBoundary = value;
-						await this.plugin.saveSettings();
-						this.plugin.ruleManager.refreshConsistencyMatcher();
-					}),
-			);
-
-		// 4. Installed rule files section (Rules and action buttons combined into one pane)
-		const rulesGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(rulesGroupEl)
-			.setName(t('SETTINGS_HEADING_RULES'))
-			.setHeading();
-
-		const installed = this.plugin.ruleManager.getInstalledRuleFiles();
-		if (installed.length === 0) {
-			rulesGroupEl.createDiv({
-				text: t('SETTINGS_NO_RULES_FOUND'),
-				cls: 'setting-item-description offline-custom-linter-empty-rules',
-			});
-		} else {
-			for (const item of installed) {
-				const ruleName = item.ruleFile?.name ?? item.file.name;
-				const ruleCount = item.ruleFile?.rules.length ?? 0;
-				const desc = item.parseError
-					? item.parseError
-					: t('RULE_FILE_DESC', { name: item.file.path, count: ruleCount });
-
-				const setting = new Setting(rulesGroupEl)
-					.setName(ruleName)
-					.setDesc(desc);
-				this.renderRuleFileSetting(setting, item, ruleName);
-			}
+		interface DeclarativeControl {
+			type: 'dropdown' | 'toggle' | 'slider' | 'number' | 'text';
+			key: string;
+			options?: Record<string, string>;
+			min?: number;
+			max?: number;
+			step?: number;
+			placeholder?: string;
+			defaultValue?: number;
 		}
 
-		new Setting(rulesGroupEl)
-			.addButton((btn) =>
-				btn
-					.setButtonText(t('SETTINGS_CREATE_RULE_FILE'))
-					.setCta()
-					.onClick(() => {
-						new CreateRuleFileModal(
-							this.app,
-							this.plugin.ruleManager,
-							() => {
-								this.refresh();
-							},
-						).open();
-					}),
-			)
-			.addButton((btn) =>
-				btn.setButtonText(t('SETTINGS_RELOAD_RULES')).onClick(async () => {
-					await this.plugin.ruleManager.loadRules();
-					new Notice(t('SETTINGS_NOTICE_RULES_RELOADED'));
-					this.refresh();
-				}),
-			);
-
-		// 5. Community & official rules catalog section
-		const catalogGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(catalogGroupEl)
-			.setName(t('SETTINGS_HEADING_CATALOG'))
-			.setHeading();
-
-		new Setting(catalogGroupEl)
-			.setName(t('SETTINGS_CATALOG_URL'))
-			.setDesc(t('SETTINGS_CATALOG_URL_DESC'))
-			.setClass('offline-custom-linter-catalog-url-setting')
-			.addText((text) => {
-				text.inputEl.addClass('offline-custom-linter-catalog-url-input');
-				text
-					.setPlaceholder(DEFAULT_CATALOG_URL)
-					.setValue(this.plugin.settings.catalogUrl ?? '')
-					.onChange(async (value) => {
-						this.plugin.settings.catalogUrl = value.trim();
-						await this.plugin.saveSettings();
-					});
-			});
-
-		new Setting(catalogGroupEl).addButton((btn) => {
-			btn
-				.setButtonText(t('SETTINGS_FETCH_CATALOG'))
-				.setCta()
-				.setDisabled(this.isFetchingCatalog)
-				.onClick(async () => {
-					this.isFetchingCatalog = true;
-					btn.setDisabled(true);
-					try {
-						this.catalogItems = await this.plugin.catalogManager.fetchCatalog();
-						new Notice(t('SETTINGS_NOTICE_CATALOG_FETCH_SUCCESS'));
-					} catch {
-						new Notice(t('SETTINGS_NOTICE_CATALOG_FETCH_ERROR'));
-					} finally {
-						this.isFetchingCatalog = false;
-						this.refresh();
-					}
-				});
-		});
-
-		for (const catItem of this.catalogItems) {
-			const statusInfo = this.plugin.catalogManager.getRuleStatus(catItem);
-			const authorDesc = catItem.author ? `by ${catItem.author}` : '';
-			const versionDesc = `v${catItem.version}`;
-			const metaText = [authorDesc, versionDesc].filter(Boolean).join(' • ');
-			const fullDesc = metaText ? `${catItem.description} (${metaText})` : catItem.description;
-
-			const setting = new Setting(catalogGroupEl)
-				.setName(catItem.name)
-				.setDesc(fullDesc);
-
-			if (statusInfo.status === 'not-installed') {
-				setting.addButton((btn) =>
-					btn
-						.setButtonText(t('SETTINGS_BUTTON_DOWNLOAD_RULE'))
-						.setCta()
-						.onClick(async () => {
-							btn.setDisabled(true);
-							try {
-								await this.plugin.catalogManager.downloadRule(catItem);
-								new Notice(t('SETTINGS_NOTICE_RULE_DOWNLOADED', { name: catItem.name }));
-								await this.plugin.ruleManager.loadRules();
-							} catch {
-								new Notice(t('NOTICE_RULE_DOWNLOAD_ERROR', { name: catItem.name }));
-							} finally {
-								this.refresh();
-							}
-						}),
-				);
-			} else if (statusInfo.status === 'update-available') {
-				setting.addButton((btn) =>
-					btn
-						.setButtonText(t('SETTINGS_BUTTON_UPDATE_RULE'))
-						.setCta()
-						.onClick(async () => {
-							btn.setDisabled(true);
-							try {
-								const remoteRuleFile = await this.plugin.catalogManager.fetchRuleFile(catItem);
-								const installedMatch = this.plugin.catalogManager.findInstalledFile(catItem);
-
-								if (installedMatch && installedMatch.ruleFile) {
-									const diffResult = diffRuleFiles(installedMatch.ruleFile, remoteRuleFile);
-									if (diffResult.totalDiffCount === 0) {
-										const merged = mergeRuleFiles(installedMatch.ruleFile, remoteRuleFile, diffResult);
-										await this.plugin.ruleManager.saveRuleFile(installedMatch.file.name, merged);
-										new Notice(t('SETTINGS_NOTICE_RULE_UPDATE_NO_DIFF'));
-										this.refresh();
-									} else {
-										new RuleUpdateModal(
-											this.app,
-											catItem,
-											installedMatch.file,
-											installedMatch.ruleFile,
-											remoteRuleFile,
-											diffResult,
-											this.plugin.ruleManager,
-											() => {
-												this.refresh();
-											},
-											() => {
-												btn.setDisabled(false);
-											},
-										).open();
-									}
-								} else {
-									await this.plugin.catalogManager.downloadRule(catItem);
-									new Notice(t('SETTINGS_NOTICE_RULE_DOWNLOADED', { name: catItem.name }));
-									this.refresh();
-								}
-							} catch {
-								new Notice(t('NOTICE_RULE_DOWNLOAD_ERROR', { name: catItem.name }));
-								btn.setDisabled(false);
-							}
-						}),
-				);
-			} else {
-				setting.addButton((btn) =>
-					btn
-						.setButtonText(t('SETTINGS_BUTTON_RULE_UP_TO_DATE'))
-						.setDisabled(true),
-				);
-			}
+		interface DeclarativeItem {
+			name?: string;
+			desc?: string;
+			visible?: () => boolean;
+			render?: (setting: Setting) => void;
+			control?: DeclarativeControl;
 		}
 
-		// 6. Folder-specific rules section (Folders and action button combined into one pane)
-		const folderGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(folderGroupEl)
-			.setName(t('SETTINGS_HEADING_FOLDER_RULES'))
-			.setHeading();
+		interface DeclarativeGroup {
+			type?: string;
+			heading?: string;
+			items?: DeclarativeItem[];
+		}
 
-		const folderSettings = this.plugin.settings.folderRuleSettings ?? [];
-		if (folderSettings.length === 0) {
-			folderGroupEl.createDiv({
-				text: t('SETTINGS_NO_FOLDER_RULES'),
-				cls: 'setting-item-description offline-custom-linter-empty-rules',
-			});
-		} else {
-			for (const f of folderSettings) {
-				const enabledCount = f.enabledRuleFiles?.length ?? 0;
-				const disabledCount = f.disabledRuleFiles?.length ?? 0;
-				let desc = t('SETTINGS_FOLDER_RULES_STATUS', {
-					enabled: enabledCount,
-					disabled: disabledCount,
-				});
-				if (f.liveLintScope) {
-					const scopeLabel =
-						f.liveLintScope === 'section'
-							? t('OPTION_SCOPE_SECTION')
-							: f.liveLintScope === 'parallel-section'
-								? t('OPTION_SCOPE_PARALLEL_SECTION')
-								: t('OPTION_SCOPE_ENTIRE');
-					desc += ` • ${t('SETTINGS_LABEL_SCOPE')}: ${scopeLabel}`;
+		const groups = this.getSettingDefinitions() as unknown as DeclarativeGroup[];
+		for (const group of groups) {
+			const groupEl = containerEl.createDiv('offline-custom-linter-setting-group');
+			if (group.heading) {
+				new Setting(groupEl).setName(group.heading).setHeading();
+			}
+
+			for (const item of group.items ?? []) {
+				if (typeof item.visible === 'function' && !item.visible()) {
+					continue;
 				}
-				if (f.liveLintEnabled !== undefined) {
-					const liveLabel = f.liveLintEnabled
-						? t('LIVE_LINT_STATE_ENABLED')
-						: t('LIVE_LINT_STATE_DISABLED');
-					desc += ` • ${t('SETTINGS_LIVE_LINT')}: ${liveLabel}`;
+				const setting = new Setting(groupEl);
+				if (item.name) {
+					setting.setName(item.name);
+				}
+				if (item.desc) {
+					setting.setDesc(item.desc);
 				}
 
-				const setting = new Setting(folderGroupEl)
-					.setName(t('SETTINGS_FOLDER_RULE_NAME', { path: f.folderPath }))
-					.setDesc(desc);
-				setting.settingEl.addClass('offline-custom-linter-folder-rule-item');
-				setting
-					.addButton((btn) => {
-						btn
-							.setIcon('settings')
-							.setTooltip(t('SETTINGS_BUTTON_CONFIGURE_FOLDER_RULES'))
-							.onClick(() => {
-								new FolderRulesModal(
-									this.app,
-									f.folderPath,
-									this.plugin.ruleManager,
-									() => this.refresh(),
-								).open();
+				if (typeof item.render === 'function') {
+					item.render(setting);
+				} else if (item.control) {
+					const ctrl = item.control;
+					const currentVal = this.getControlValue(ctrl.key);
+					const toText = (v: unknown, fallback = ''): string =>
+						typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
+							? String(v)
+							: fallback;
+					if (ctrl.type === 'dropdown' && ctrl.options) {
+						setting.addDropdown((dd) => {
+							for (const [optKey, optLabel] of Object.entries(ctrl.options!)) {
+								dd.addOption(optKey, optLabel);
+							}
+							dd.setValue(toText(currentVal)).onChange((val) => {
+								void this.setControlValue(ctrl.key, val);
 							});
-						btn.buttonEl.addClass('offline-custom-linter-icon-btn');
-					})
-					.addButton((btn) => {
-						btn
-							.setIcon('trash-2')
-							.setTooltip(t('SETTINGS_BUTTON_REMOVE_FOLDER'))
-							.setWarning()
-							.onClick(() => {
-								new ConfirmModal(
-									this.app,
-									t('SETTINGS_CONFIRM_REMOVE_FOLDER', { path: f.folderPath }),
-									() => {
-										void this.plugin.ruleManager
-											.removeFolderRuleSetting(f.folderPath)
-											.then(() => {
-												this.refresh();
-											});
-									},
-									t('SETTINGS_BUTTON_REMOVE_FOLDER'),
-								).open();
+						});
+					} else if (ctrl.type === 'toggle') {
+						setting.addToggle((toggle) => {
+							toggle.setValue(Boolean(currentVal)).onChange((val) => {
+								void this.setControlValue(ctrl.key, val);
 							});
-						btn.buttonEl.addClass('offline-custom-linter-icon-btn');
-					});
+						});
+					} else if (ctrl.type === 'slider') {
+						setting.addSlider((slider) => {
+							slider
+								.setLimits(ctrl.min ?? 0, ctrl.max ?? 100, ctrl.step ?? 1)
+								.setValue(typeof currentVal === 'number' ? currentVal : (ctrl.min ?? 0))
+								.setDynamicTooltip()
+								.onChange((val) => {
+									void this.setControlValue(ctrl.key, val);
+								});
+						});
+					} else if (ctrl.type === 'number') {
+						setting.addText((text) => {
+							text.inputEl.type = 'number';
+							if (ctrl.min !== undefined) text.inputEl.min = String(ctrl.min);
+							if (ctrl.max !== undefined) text.inputEl.max = String(ctrl.max);
+							if (ctrl.step !== undefined) text.inputEl.step = String(ctrl.step);
+							const defaultStr = ctrl.defaultValue !== undefined ? String(ctrl.defaultValue) : '';
+							text
+								.setPlaceholder(defaultStr)
+								.setValue(toText(currentVal, defaultStr))
+								.onChange((val) => {
+									void this.setControlValue(ctrl.key, val);
+								});
+						});
+					} else if (ctrl.type === 'text') {
+						setting.addText((text) => {
+							if (ctrl.placeholder) text.setPlaceholder(ctrl.placeholder);
+							text.setValue(toText(currentVal)).onChange((val) => {
+								void this.setControlValue(ctrl.key, val);
+							});
+						});
+					}
+				}
 			}
 		}
-
-		new Setting(folderGroupEl).addButton((btn) =>
-			btn
-				.setButtonText(t('SETTINGS_ADD_FOLDER_RULE'))
-				.setCta()
-				.onClick(() => {
-					new SelectFolderModal(this.app, (folderPath) => {
-						new FolderRulesModal(
-							this.app,
-							folderPath,
-							this.plugin.ruleManager,
-							() => this.refresh(),
-						).open();
-					}).open();
-				}),
-		);
-
-		// 7. Support section
-		const supportGroupEl = containerEl.createDiv('offline-custom-linter-setting-group');
-		new Setting(supportGroupEl)
-			.setName(t('SETTINGS_HEADING_SUPPORT'))
-			.setHeading();
-
-		new Setting(supportGroupEl)
-			.setName(t('SETTINGS_DONATE'))
-			.setDesc(t('SETTINGS_DONATE_DESC'))
-			.addButton((button) =>
-				button
-					.setButtonText(t('SETTINGS_DONATE_BUTTON'))
-					.setCta()
-					.onClick(() => {
-						const fundingUrl =
-							(this.plugin.manifest as { fundingUrl?: string }).fundingUrl ||
-							'https://buymeacoffee.com/quels';
-						window.open(fundingUrl, '_blank');
-					}),
-			);
 
 		this.updateDisabledSettingItems();
 	}
@@ -1640,10 +1179,10 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 					.setLimits(10, 20, 1)
 					.setValue(this.plugin.settings.drawerMessageFontSize ?? DEFAULT_SETTINGS.drawerMessageFontSize)
 					.setDynamicTooltip()
-					.onChange(async (value) => {
+					.onChange((value) => {
 						if (isResetting) return;
 						this.plugin.settings.drawerMessageFontSize = value;
-						await this.plugin.saveSettings();
+						this.scheduleSaveSettings();
 						this.plugin.proofreadingManager?.updateDrawerStyleAll();
 					});
 			})
@@ -1681,10 +1220,10 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		setting
 			.addColorPicker((cp) => {
 				colorPickerRef = cp;
-				cp.setValue(initialHex).onChange(async (value) => {
+				cp.setValue(initialHex).onChange((value) => {
 					if (isResetting) return;
 					this.plugin.settings[key] = value;
-					await this.plugin.saveSettings();
+					this.scheduleSaveSettings();
 					this.plugin.applyAppearanceSettings();
 				});
 			})

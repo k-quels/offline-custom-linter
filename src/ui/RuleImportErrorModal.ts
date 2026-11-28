@@ -38,7 +38,7 @@ export class RuleImportErrorModal extends Modal {
 			});
 			itemEl.createSpan({
 				cls: 'offline-custom-linter-import-error-line',
-				text: `[Line ${err.line}] `,
+				text: t('RULE_IMPORT_ERROR_LINE_PREFIX', { line: err.line }),
 			});
 			itemEl.createSpan({
 				cls: 'offline-custom-linter-import-error-msg',
@@ -54,5 +54,9 @@ export class RuleImportErrorModal extends Modal {
 					this.close();
 				}),
 		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }

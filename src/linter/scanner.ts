@@ -329,7 +329,7 @@ export function isKanjiChar(code: number): boolean {
 }
 
 interface TrieNode {
-	children?: Map<string, TrieNode>;
+	children?: Map<number, TrieNode>;
 	entries?: ConsistencyMatchEntry[];
 }
 
@@ -447,14 +447,14 @@ export class ConsistencyMatcher {
 	private insert(word: string, entry: ConsistencyMatchEntry): void {
 		let curr = this.root;
 		for (let i = 0; i < word.length; i++) {
-			const char = word.charAt(i);
+			const code = word.charCodeAt(i);
 			if (!curr.children) {
 				curr.children = new Map();
 			}
-			let next = curr.children.get(char);
+			let next = curr.children.get(code);
 			if (!next) {
 				next = {};
-				curr.children.set(char, next);
+				curr.children.set(code, next);
 			}
 			curr = next;
 		}
@@ -476,6 +476,7 @@ export class ConsistencyMatcher {
 			frontmatterRange?: { from: number; to: number } | null;
 			startLine?: number;
 			startOffset?: number;
+			ignoredRanges?: Array<{ from: number; to: number }>;
 		} = {},
 	): ConsistencyOccurrence[] {
 		if (this.isEmpty || !this.root.children || text.length === 0) {
@@ -483,7 +484,7 @@ export class ConsistencyMatcher {
 		}
 
 		const baseOffset = options.baseOffset ?? 0;
-		const ignoredRanges = getEffectiveIgnoredRanges(text, options);
+		const ignoredRanges = options.ignoredRanges ?? getEffectiveIgnoredRanges(text, options);
 		if (
 			ignoredRanges.length === 1 &&
 			ignoredRanges[0] &&
@@ -497,60 +498,65 @@ export class ConsistencyMatcher {
 		const occurrences: ConsistencyOccurrence[] = [];
 
 		const textLen = text.length;
+		const rootChildren = this.root.children;
 		const scanStart =
 			ignoredRanges[0] && ignoredRanges[0].from === 0 ? ignoredRanges[0].to : 0;
+		// Reuse a single Map across all character positions to avoid 1M+ allocations on huge documents
+		const ruleMatchesAtI = new Map<string, ConsistencyOccurrence>();
 		for (let i = scanStart; i < textLen; i++) {
-			let curr: TrieNode | undefined = this.root;
-			const ruleMatchesAtI = new Map<string, ConsistencyOccurrence>();
-			for (let j = i; j < textLen; j++) {
-				const char = text.charAt(j);
-				curr = curr.children?.get(char);
-				if (!curr) break;
+			let curr: TrieNode | undefined = rootChildren.get(text.charCodeAt(i));
+			if (!curr) continue;
 
+			for (let j = i; j < textLen;) {
 				if (curr.entries) {
-					if (ignoredRanges.length > 0 && isInsideRanges(i, j + 1, ignoredRanges)) {
-						continue;
-					}
-					const insideBracket =
-						checkBrackets && isInsideRanges(i, j + 1, bracketRanges);
-					if (this.bracketMode === 'exclude' && insideBracket) {
-						continue;
-					}
-					for (const entry of curr.entries) {
-						if (this.shouldSkipByKanjiBoundary(entry.variant, text, i, j + 1, textLen)) {
-							continue;
-						}
-						if (
-							this.shouldSkipByExcludePhrases(
-								entry.variant,
-								entry.rule.excludePhrases,
-								text,
-								i,
-								j + 1,
-								textLen,
-							)
-						) {
-							continue;
-						}
+					if (!(ignoredRanges.length > 0 && isInsideRanges(i, j + 1, ignoredRanges))) {
+						const insideBracket =
+							checkBrackets && isInsideRanges(i, j + 1, bracketRanges);
+						if (!(this.bracketMode === 'exclude' && insideBracket)) {
+							for (const entry of curr.entries) {
+								if (this.shouldSkipByKanjiBoundary(entry.variant, text, i, j + 1, textLen)) {
+									continue;
+								}
+								if (
+									this.shouldSkipByExcludePhrases(
+										entry.variant,
+										entry.rule.excludePhrases,
+										text,
+										i,
+										j + 1,
+										textLen,
+									)
+								) {
+									continue;
+								}
 
-						const existing = ruleMatchesAtI.get(entry.rule.id);
-						if (!existing || j + 1 - i > existing.to - existing.from) {
-							const occ: ConsistencyOccurrence = {
-								ruleId: entry.rule.id,
-								variant: entry.variant,
-								from: baseOffset + i,
-								to: baseOffset + j + 1,
-								rule: entry.rule,
-								sourceFileName: entry.sourceFileName,
-								inBracket: insideBracket,
-							};
-							ruleMatchesAtI.set(entry.rule.id, occ);
+								const existing = ruleMatchesAtI.get(entry.rule.id);
+								if (!existing || j + 1 - i > existing.to - existing.from) {
+									ruleMatchesAtI.set(entry.rule.id, {
+										ruleId: entry.rule.id,
+										variant: entry.variant,
+										from: baseOffset + i,
+										to: baseOffset + j + 1,
+										rule: entry.rule,
+										sourceFileName: entry.sourceFileName,
+										inBracket: insideBracket,
+									});
+								}
+							}
 						}
 					}
 				}
+				j++;
+				if (j >= textLen) break;
+				curr = curr.children?.get(text.charCodeAt(j));
+				if (!curr) break;
 			}
-			for (const match of ruleMatchesAtI.values()) {
-				occurrences.push(match);
+
+			if (ruleMatchesAtI.size > 0) {
+				for (const match of ruleMatchesAtI.values()) {
+					occurrences.push(match);
+				}
+				ruleMatchesAtI.clear();
 			}
 		}
 
@@ -571,6 +577,7 @@ export class ConsistencyMatcher {
 			frontmatterRange: options.frontmatterRange,
 			startLine: options.startLine,
 			startOffset: options.startOffset,
+			ignoredRanges: options.ignoredRanges,
 		});
 
 		// Record occurrences grouped by bucket key (ruleId + optional bracket context)
@@ -609,7 +616,7 @@ export class ConsistencyMatcher {
 				const displayMsg = getConsistencyMessage(rec.rule);
 
 				for (const occ of rec.occurrences) {
-					const pos = offsetToPosition(occ.from, lineStarts);
+					const pos = offsetToPosition(occ.from - baseOffset, lineStarts);
 					const issue: LintIssue = {
 						id: `${rec.rule.id}-${occ.from}-${occ.to}`,
 						ruleId: rec.rule.id,
@@ -659,7 +666,7 @@ export class ConsistencyMatcher {
 			}
 		>();
 
-		const ignoredRanges = getEffectiveIgnoredRanges(text, options);
+		const ignoredRanges = options.ignoredRanges ?? getEffectiveIgnoredRanges(text, options);
 		if (
 			ignoredRanges.length === 1 &&
 			ignoredRanges[0] &&
@@ -672,9 +679,14 @@ export class ConsistencyMatcher {
 		const bracketRanges = checkBrackets ? findBracketRanges(text, this.bracketPairs) : [];
 
 		const textLen = text.length;
+		const rootChildren = this.root.children;
 		const chunkSize = 25000;
 		const scanStart =
 			ignoredRanges[0] && ignoredRanges[0].from === 0 ? ignoredRanges[0].to : 0;
+		const ruleMatchesAtI = new Map<
+			string,
+			{ entry: ConsistencyMatchEntry; from: number; to: number; inBracket?: boolean }
+		>();
 
 		for (let i = scanStart; i < textLen; i++) {
 			if (i > 0 && i % chunkSize === 0) {
@@ -688,74 +700,74 @@ export class ConsistencyMatcher {
 				}
 			}
 
-			let curr: TrieNode | undefined = this.root;
-			const ruleMatchesAtI = new Map<
-				string,
-				{ entry: ConsistencyMatchEntry; from: number; to: number; inBracket?: boolean }
-			>();
-			for (let j = i; j < textLen; j++) {
-				const char = text.charAt(j);
-				curr = curr.children?.get(char);
-				if (!curr) break;
+			let curr: TrieNode | undefined = rootChildren.get(text.charCodeAt(i));
+			if (!curr) continue;
 
+			for (let j = i; j < textLen;) {
 				if (curr.entries) {
-					if (ignoredRanges.length > 0 && isInsideRanges(i, j + 1, ignoredRanges)) {
-						continue;
-					}
-					const insideBracket =
-						checkBrackets && isInsideRanges(i, j + 1, bracketRanges);
-					if (this.bracketMode === 'exclude' && insideBracket) {
-						continue;
-					}
-					for (const entry of curr.entries) {
-						if (this.shouldSkipByKanjiBoundary(entry.variant, text, i, j + 1, textLen)) {
-							continue;
-						}
-						if (
-							this.shouldSkipByExcludePhrases(
-								entry.variant,
-								entry.rule.excludePhrases,
-								text,
-								i,
-								j + 1,
-								textLen,
-							)
-						) {
-							continue;
-						}
+					if (!(ignoredRanges.length > 0 && isInsideRanges(i, j + 1, ignoredRanges))) {
+						const insideBracket =
+							checkBrackets && isInsideRanges(i, j + 1, bracketRanges);
+						if (!(this.bracketMode === 'exclude' && insideBracket)) {
+							for (const entry of curr.entries) {
+								if (this.shouldSkipByKanjiBoundary(entry.variant, text, i, j + 1, textLen)) {
+									continue;
+								}
+								if (
+									this.shouldSkipByExcludePhrases(
+										entry.variant,
+										entry.rule.excludePhrases,
+										text,
+										i,
+										j + 1,
+										textLen,
+									)
+								) {
+									continue;
+								}
 
-						const existing = ruleMatchesAtI.get(entry.rule.id);
-						if (!existing || j + 1 - i > existing.to - existing.from) {
-							ruleMatchesAtI.set(entry.rule.id, {
-								entry,
-								from: i,
-								to: j + 1,
-								inBracket: insideBracket,
-							});
+								const existing = ruleMatchesAtI.get(entry.rule.id);
+								if (!existing || j + 1 - i > existing.to - existing.from) {
+									ruleMatchesAtI.set(entry.rule.id, {
+										entry,
+										from: i,
+										to: j + 1,
+										inBracket: insideBracket,
+									});
+								}
+							}
 						}
 					}
 				}
+				j++;
+				if (j >= textLen) break;
+				curr = curr.children?.get(text.charCodeAt(j));
+				if (!curr) break;
 			}
-			for (const m of ruleMatchesAtI.values()) {
-				const bucketKey =
-					this.bracketMode === 'separate' && m.inBracket
-						? getConsistencyBucketKey(m.entry.rule.id, m.inBracket)
-						: m.entry.rule.id;
-				let rec = ruleOccurrences.get(bucketKey);
-				if (!rec) {
-					rec = {
-						rule: m.entry.rule,
-						sourceFileName: m.entry.sourceFileName,
-						occurrences: [],
-					};
-					ruleOccurrences.set(bucketKey, rec);
+
+			if (ruleMatchesAtI.size > 0) {
+				for (const m of ruleMatchesAtI.values()) {
+					const bucketKey =
+						this.bracketMode === 'separate' && m.inBracket
+							? getConsistencyBucketKey(m.entry.rule.id, m.inBracket)
+							: m.entry.rule.id;
+					let rec = ruleOccurrences.get(bucketKey);
+					if (!rec) {
+						rec = {
+							rule: m.entry.rule,
+							sourceFileName: m.entry.sourceFileName,
+							occurrences: [],
+						};
+						ruleOccurrences.set(bucketKey, rec);
+					}
+					rec.occurrences.push({
+						variant: m.entry.variant,
+						from: m.from,
+						to: m.to,
+						inBracket: m.inBracket,
+					});
 				}
-				rec.occurrences.push({
-					variant: m.entry.variant,
-					from: m.from,
-					to: m.to,
-					inBracket: m.inBracket,
-				});
+				ruleMatchesAtI.clear();
 			}
 		}
 
@@ -981,20 +993,32 @@ export function findCodeBlockRanges(
 			}
 		}
 
-		const line = text.slice(lineStartOffset, lineEnd);
-		const trimmedLine = line.trimEnd();
-
-		const fenceMatch = trimmedLine.match(/^(?: {0,3})(`{3,}|~{3,})/);
-		if (fenceMatch && fenceMatch[1]) {
-			const fence = fenceMatch[1];
-			if (!inCodeBlock) {
-				inCodeBlock = true;
-				blockStart = lineStartOffset;
-				codeBlockFence = fence.charAt(0);
-			} else if (fence.startsWith(codeBlockFence)) {
-				inCodeBlock = false;
-				ranges.push({ from: blockStart, to: nextLineStart });
-				codeBlockFence = '';
+		// Fast-path: a fenced code block can only start with up to 3 spaces followed by '`' (96) or '~' (126)
+		const firstCode = lineStartOffset < lineEnd ? text.charCodeAt(lineStartOffset) : 0;
+		if (firstCode === 32 || firstCode === 96 || firstCode === 126) {
+			let p = lineStartOffset;
+			const maxSpaceEnd = Math.min(lineEnd, lineStartOffset + 3);
+			while (p < maxSpaceEnd && text.charCodeAt(p) === 32) {
+				p++;
+			}
+			const fenceCode = p < lineEnd ? text.charCodeAt(p) : 0;
+			if (fenceCode === 96 || fenceCode === 126) {
+				let fenceEnd = p;
+				while (fenceEnd < lineEnd && text.charCodeAt(fenceEnd) === fenceCode) {
+					fenceEnd++;
+				}
+				if (fenceEnd - p >= 3) {
+					const fenceChar = fenceCode === 96 ? '`' : '~';
+					if (!inCodeBlock) {
+						inCodeBlock = true;
+						blockStart = lineStartOffset;
+						codeBlockFence = fenceChar;
+					} else if (fenceChar === codeBlockFence) {
+						inCodeBlock = false;
+						ranges.push({ from: blockStart, to: nextLineStart });
+						codeBlockFence = '';
+					}
+				}
 			}
 		}
 
@@ -1095,6 +1119,8 @@ export interface ScanOptions {
 	onProgress?: (progress: ScanProgress) => void;
 	/** Optional array to receive all collected consistency occurrences without re-scanning */
 	collectedOccurrences?: ConsistencyOccurrence[];
+	/** Pre-computed ignored ranges in text-relative coordinates to avoid redundant full-text scans */
+	ignoredRanges?: Array<{ from: number; to: number }>;
 }
 
 /**
@@ -1243,17 +1269,17 @@ export function scanText(
 		}
 	}
 
-	// Scan consistency rules if provided
+	// Scan consistency rules if provided (never capped by maxIssues so all occurrences are reported)
 	if (options.consistencyMatcher && !options.consistencyMatcher.isEmpty) {
 		const consistencyIssues = options.consistencyMatcher.scan(text, {
 			baseOffset,
 			lineStarts,
-			maxIssues,
 			ignoreCodeBlocks: options.ignoreCodeBlocks,
 			ignoreFrontmatter: options.ignoreFrontmatter,
 			frontmatterRange: options.frontmatterRange,
 			startLine: options.startLine,
 			startOffset: options.startOffset,
+			ignoredRanges,
 		});
 		issues.push(...consistencyIssues);
 	}
@@ -1377,12 +1403,11 @@ export async function scanTextAsync(
 
 	if (token?.isCancelled) return null;
 
-	// 2. Scan consistency rules
+	// 2. Scan consistency rules (never capped by maxIssues so all occurrences are reported)
 	if (options.consistencyMatcher && !options.consistencyMatcher.isEmpty) {
 		const consistencyIssues = await options.consistencyMatcher.scanAsync(text, {
 			baseOffset,
 			lineStarts,
-			maxIssues,
 			cancellationToken: token,
 			collectedOccurrences: options.collectedOccurrences,
 			ignoreCodeBlocks: options.ignoreCodeBlocks,
@@ -1390,6 +1415,7 @@ export async function scanTextAsync(
 			frontmatterRange: options.frontmatterRange,
 			startLine: options.startLine,
 			startOffset: options.startOffset,
+			ignoredRanges,
 			onProgress: (progress) => {
 				if (options.onProgress) {
 					const basePct = Math.floor((rules.length / totalStages) * 100);

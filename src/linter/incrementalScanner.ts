@@ -31,16 +31,27 @@ export interface DocumentLintState {
 }
 
 /**
- * Copies a 2-level map of ruleId -> variant -> count.
+ * Ensures a bucket's inner Map is cloned before mutation (Copy-on-Write) so unchanged
+ * consistency rules are not deep-copied on every incremental edit.
  */
-function copyVariantCounts(
-	source: Map<string, Map<string, number>>,
-): Map<string, Map<string, number>> {
-	const copy = new Map<string, Map<string, number>>();
-	for (const [ruleId, variants] of source.entries()) {
-		copy.set(ruleId, new Map(variants));
+function ensureWritableBucket(
+	counts: Map<string, Map<string, number>>,
+	clonedBuckets: Set<string>,
+	bucketKey: string,
+): Map<string, number> {
+	let variants = counts.get(bucketKey);
+	if (!variants) {
+		variants = new Map<string, number>();
+		counts.set(bucketKey, variants);
+		clonedBuckets.add(bucketKey);
+		return variants;
 	}
-	return copy;
+	if (!clonedBuckets.has(bucketKey)) {
+		variants = new Map(variants);
+		counts.set(bucketKey, variants);
+		clonedBuckets.add(bucketKey);
+	}
+	return variants;
 }
 
 /**
@@ -48,11 +59,12 @@ function copyVariantCounts(
  */
 function decrementVariantCount(
 	counts: Map<string, Map<string, number>>,
+	clonedBuckets: Set<string>,
 	ruleId: string,
 	variant: string,
 ): void {
-	const variants = counts.get(ruleId);
-	if (!variants) return;
+	if (!counts.has(ruleId)) return;
+	const variants = ensureWritableBucket(counts, clonedBuckets, ruleId);
 	const current = variants.get(variant) ?? 0;
 	if (current <= 1) {
 		variants.delete(variant);
@@ -69,15 +81,54 @@ function decrementVariantCount(
  */
 function incrementVariantCount(
 	counts: Map<string, Map<string, number>>,
+	clonedBuckets: Set<string>,
 	ruleId: string,
 	variant: string,
 ): void {
-	let variants = counts.get(ruleId);
-	if (!variants) {
-		variants = new Map<string, number>();
-		counts.set(ruleId, variants);
-	}
+	const variants = ensureWritableBucket(counts, clonedBuckets, ruleId);
 	variants.set(variant, (variants.get(variant) ?? 0) + 1);
+}
+
+/**
+ * Incrementally updates lineStarts after an edit without scanning the full document.
+ */
+function updateLineStarts(
+	prevLineStarts: number[],
+	oldScanFrom: number,
+	oldScanTo: number,
+	newScanFrom: number,
+	newSlice: string,
+	delta: number,
+): number[] {
+	// Keep all line starts <= oldScanFrom
+	const nextLineStarts: number[] = [];
+	let idx = 0;
+	while (idx < prevLineStarts.length) {
+		const start = prevLineStarts[idx]!;
+		if (start > oldScanFrom) break;
+		nextLineStarts.push(start);
+		idx++;
+	}
+
+	// Add line starts created by newlines inside newSlice
+	for (let i = 0; i < newSlice.length; i++) {
+		if (newSlice.charCodeAt(i) === 10) {
+			nextLineStarts.push(newScanFrom + i + 1);
+		}
+	}
+
+	// Skip old line starts that fell inside (oldScanFrom, oldScanTo]
+	while (idx < prevLineStarts.length && prevLineStarts[idx]! <= oldScanTo) {
+		idx++;
+	}
+
+	// Shift remaining line starts by delta
+	while (idx < prevLineStarts.length) {
+		nextLineStarts.push(prevLineStarts[idx]! + delta);
+		idx++;
+	}
+
+	return nextLineStarts.length > 0 ? nextLineStarts : [0];
 }
 
 /**
@@ -134,9 +185,10 @@ export function createInitialDocumentState(
 		ignoreFrontmatter?: boolean;
 		startLine?: number;
 		startOffset?: number;
+		lineStarts?: number[];
 	},
 ): DocumentLintState {
-	const lineStarts = buildLineStarts(docText);
+	const lineStarts = options?.lineStarts ?? buildLineStarts(docText);
 	const regularIssues: LintIssue[] = [];
 
 	for (const issue of allIssues) {
@@ -154,6 +206,7 @@ export function createInitialDocumentState(
 			startOffset: options?.startOffset,
 		});
 	const variantCounts = new Map<string, Map<string, number>>();
+	const clonedBuckets = new Set<string>();
 	const isSeparate = consistencyMatcher.getBracketMode() === 'separate';
 
 	for (const occ of consistencyOccurrences) {
@@ -161,7 +214,7 @@ export function createInitialDocumentState(
 			isSeparate && occ.inBracket
 				? getConsistencyBucketKey(occ.ruleId, occ.inBracket)
 				: occ.ruleId;
-		incrementVariantCount(variantCounts, bucketKey, occ.variant);
+		incrementVariantCount(variantCounts, clonedBuckets, bucketKey, occ.variant);
 	}
 
 	return {
@@ -239,23 +292,21 @@ export function incrementalScan(
 	// For the new localized slice, scan for regex rules
 	const newSlice = newDocText.slice(newScan.from, newScan.to);
 	const newSliceLineStarts = buildLineStarts(newSlice);
+	const nextLineStarts = updateLineStarts(
+		prevState.lineStarts,
+		oldScan.from,
+		oldScan.to,
+		newScan.from,
+		newSlice,
+		delta,
+	);
 
-	// Determine starting line number of newScan.from
-	let baseLine = 1;
-	const precedingIssue = keptRegular.length > 0 ? keptRegular[keptRegular.length - 1] : null;
-	if (precedingIssue && precedingIssue.to <= newScan.from) {
-		baseLine = precedingIssue.line;
-		for (let i = precedingIssue.to; i < newScan.from; i++) {
-			if (newDocText.charCodeAt(i) === 10) baseLine++;
-		}
-	} else {
-		for (let i = 0; i < newScan.from; i++) {
-			if (newDocText.charCodeAt(i) === 10) baseLine++;
-		}
-	}
+	// Determine starting line number of newScan.from in O(log L) using updated lineStarts
+	const baseLine = offsetToPosition(newScan.from, nextLineStarts).line;
 
 	const rawNewRegular = scanText(newSlice, rules, {
 		baseOffset: newScan.from,
+		lineStarts: newSliceLineStarts,
 		consistencyMatcher: undefined,
 		ignoreCodeBlocks: options?.ignoreCodeBlocks,
 		ignoreFrontmatter,
@@ -266,24 +317,29 @@ export function incrementalScan(
 
 	const newRegularIssues: LintIssue[] = [];
 	for (const issue of rawNewRegular) {
-		const relPos = offsetToPosition(issue.from - newScan.from, newSliceLineStarts);
+		const pos = offsetToPosition(issue.from, nextLineStarts);
 		newRegularIssues.push({
 			...issue,
-			line: baseLine + relPos.line - 1,
-			col: relPos.col,
+			line: pos.line,
+			col: pos.col,
 		});
 	}
 
 	const combinedRegular = [...keptRegular, ...newRegularIssues];
 
-	// 2. Incrementally update consistency occurrences and variant counts
+	// 2. Incrementally update consistency occurrences and variant counts (Copy-on-Write per bucket)
 	const affectedBucketKeys = new Set<string>();
-	const variantCounts = copyVariantCounts(prevState.variantCounts);
+	const variantCounts = new Map(prevState.variantCounts);
+	const clonedBuckets = new Set<string>();
 	const keptOccurrences: ConsistencyOccurrence[] = [];
 	const ruleDefinitionMap = new Map<string, { rule: ConsistencyRule; sourceFileName?: string }>();
+	const isSeparate = consistencyMatcher.getBracketMode() === 'separate';
 
 	for (const occ of prevState.consistencyOccurrences) {
-		const bucketKey = getConsistencyBucketKey(occ.ruleId, occ.inBracket);
+		const bucketKey =
+			isSeparate && occ.inBracket
+				? getConsistencyBucketKey(occ.ruleId, occ.inBracket)
+				: occ.ruleId;
 		ruleDefinitionMap.set(bucketKey, { rule: occ.rule, sourceFileName: occ.sourceFileName });
 		if (occ.to <= oldScan.from) {
 			keptOccurrences.push(occ);
@@ -294,7 +350,7 @@ export function incrementalScan(
 				to: occ.to + delta,
 			});
 		} else {
-			decrementVariantCount(variantCounts, bucketKey, occ.variant);
+			decrementVariantCount(variantCounts, clonedBuckets, bucketKey, occ.variant);
 			affectedBucketKeys.add(bucketKey);
 		}
 	}
@@ -309,14 +365,13 @@ export function incrementalScan(
 		startOffset: options?.startOffset,
 	});
 
-	const isSeparate = consistencyMatcher.getBracketMode() === 'separate';
 	for (const occ of newOccurrences) {
 		const bucketKey =
 			isSeparate && occ.inBracket
 				? getConsistencyBucketKey(occ.ruleId, occ.inBracket)
 				: occ.ruleId;
 		ruleDefinitionMap.set(bucketKey, { rule: occ.rule, sourceFileName: occ.sourceFileName });
-		incrementVariantCount(variantCounts, bucketKey, occ.variant);
+		incrementVariantCount(variantCounts, clonedBuckets, bucketKey, occ.variant);
 		affectedBucketKeys.add(bucketKey);
 	}
 
@@ -335,7 +390,7 @@ export function incrementalScan(
 		...keptOccurrences.slice(splitIdx),
 	];
 
-	// 3. Rebuild issues for affected consistency rules
+	// 3. Rebuild issues for affected consistency rules in a single O(occurrences) pass
 	const keptConsistencyIssues: LintIssue[] = [];
 	for (const issue of prevState.issues) {
 		if (!issue.ruleGroup) continue;
@@ -357,58 +412,56 @@ export function incrementalScan(
 		}
 	}
 
-	// For affected buckets, evaluate if distinctVariants >= 2
-	const newConsistencyIssues: LintIssue[] = [];
+	// Filter affected buckets down to those with >= 2 distinct variants
+	const activeAffectedBuckets = new Map<
+		string,
+		{ rule: ConsistencyRule; sourceFileName?: string; displayMsg: string }
+	>();
 	for (const bucketKey of affectedBucketKeys) {
 		const variants = variantCounts.get(bucketKey);
-		if (!variants || variants.size < 2) {
-			continue;
-		}
-
+		if (!variants || variants.size < 2) continue;
 		const def = ruleDefinitionMap.get(bucketKey);
 		if (!def) continue;
+		activeAffectedBuckets.set(bucketKey, {
+			rule: def.rule,
+			sourceFileName: def.sourceFileName,
+			displayMsg: getConsistencyMessage(def.rule),
+		});
+	}
 
-		const ruleId = def.rule.id;
-		const displayMsg = getConsistencyMessage(def.rule);
-
+	const newConsistencyIssues: LintIssue[] = [];
+	if (activeAffectedBuckets.size > 0) {
 		for (const occ of combinedOccurrences) {
-			if (getConsistencyBucketKey(occ.ruleId, occ.inBracket) === bucketKey) {
-				let line = 1;
-				if (occ.to <= oldScan.from) {
-					const prevIssue = prevState.issues.find((i) => i.ruleId === ruleId && i.from === occ.from);
-					line = prevIssue
-						? prevIssue.line
-						: offsetToPosition(occ.from, prevState.lineStarts).line;
-				} else if (occ.from >= newScan.to) {
-					const prevIssue = prevState.issues.find((i) => i.ruleId === ruleId && i.from + delta === occ.from);
-					line = prevIssue
-						? prevIssue.line + newlineDelta
-						: offsetToPosition(occ.from - delta, prevState.lineStarts).line + newlineDelta;
-				} else {
-					const relPos = offsetToPosition(occ.from - newScan.from, newSliceLineStarts);
-					line = baseLine + relPos.line - 1;
-				}
+			const bucketKey =
+				isSeparate && occ.inBracket
+					? getConsistencyBucketKey(occ.ruleId, occ.inBracket)
+					: occ.ruleId;
+			const meta = activeAffectedBuckets.get(bucketKey);
+			if (!meta) continue;
 
-				const newIssue: LintIssue = {
-					id: `${ruleId}-${occ.from}-${occ.to}`,
-					ruleId,
-					from: occ.from,
-					to: occ.to,
-					line,
-					col: 1,
-					message: displayMsg,
-					severity: def.rule.severity,
-					matchedText: occ.variant,
-					sourceFileName: def.sourceFileName,
-					ruleGroup: def.rule.group,
-				};
-				if (occ.inBracket !== undefined) {
-					newIssue.inBracket = occ.inBracket;
-				}
-				newConsistencyIssues.push(newIssue);
+			const pos = offsetToPosition(occ.from, nextLineStarts);
+			const newIssue: LintIssue = {
+				id: `${meta.rule.id}-${occ.from}-${occ.to}`,
+				ruleId: meta.rule.id,
+				from: occ.from,
+				to: occ.to,
+				line: pos.line,
+				col: pos.col,
+				message: meta.displayMsg,
+				severity: meta.rule.severity,
+				matchedText: occ.variant,
+				sourceFileName: meta.sourceFileName,
+				ruleGroup: meta.rule.group,
+			};
+			if (occ.inBracket !== undefined) {
+				newIssue.inBracket = occ.inBracket;
 			}
+			newConsistencyIssues.push(newIssue);
 		}
 	}
+
+	// Suppress unused variable warning for baseLine (used for clarity if needed)
+	void baseLine;
 
 	const allIssues = [
 		...combinedRegular,
@@ -421,7 +474,7 @@ export function incrementalScan(
 		fileKey: prevState.fileKey,
 		docText: newDocText,
 		rulesRev,
-		lineStarts: prevState.lineStarts,
+		lineStarts: nextLineStarts,
 		regularIssues: combinedRegular,
 		consistencyOccurrences: combinedOccurrences,
 		variantCounts,

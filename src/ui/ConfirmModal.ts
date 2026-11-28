@@ -34,10 +34,14 @@ export class ConfirmModal extends Modal {
 					}),
 			)
 			.addButton((btn) =>
-				btn.setButtonText(t('BUTTON_CANCEL_SCAN')).onClick(() => {
+				btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
 					this.close();
 				}),
 			);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }
 

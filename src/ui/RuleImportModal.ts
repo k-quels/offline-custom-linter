@@ -142,7 +142,7 @@ export class RuleImportModal extends Modal {
 				cls: 'offline-custom-linter-diff-unchanged-list',
 			});
 			for (const u of this.diffResult.unchanged) {
-				const isOff = u.localRule.disabled ? ' [OFF]' : '';
+				const isOff = u.localRule.disabled ? t('RULE_DIFF_DISABLED_BADGE') : '';
 				listEl.createEl('li', {
 					text: `${u.localRule.id}: ${u.localRule.message}${isOff}`,
 				});
@@ -161,14 +161,18 @@ export class RuleImportModal extends Modal {
 					.setCta()
 					.onClick(() => {
 						btn.setDisabled(true);
-						void this.executeImport();
+						void this.executeImport(() => btn.setDisabled(false));
 					}),
 			)
 			.addButton((btn) =>
-				btn.setButtonText(t('BUTTON_CANCEL_SCAN')).onClick(() => {
+				btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
 					this.close();
 				}),
 			);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 
 	private renderRuleRow(containerEl: HTMLElement, rule: Rule): void {
@@ -220,7 +224,7 @@ export class RuleImportModal extends Modal {
 			});
 			chEl.createSpan({
 				cls: 'offline-custom-linter-diff-old',
-				text: ch.oldVal || '(empty)',
+				text: ch.oldVal || t('RULE_DIFF_EMPTY_VALUE'),
 			});
 			chEl.createSpan({
 				cls: 'offline-custom-linter-diff-arrow',
@@ -228,7 +232,7 @@ export class RuleImportModal extends Modal {
 			});
 			chEl.createSpan({
 				cls: 'offline-custom-linter-diff-new',
-				text: ch.newVal || '(empty)',
+				text: ch.newVal || t('RULE_DIFF_EMPTY_VALUE'),
 			});
 		}
 	}
@@ -240,7 +244,7 @@ export class RuleImportModal extends Modal {
 		return rule.expected ? `${rule.pattern} → ${rule.expected}` : rule.pattern;
 	}
 
-	private async executeImport(): Promise<void> {
+	private async executeImport(onError?: () => void): Promise<void> {
 		try {
 			this.ruleFile.rules = this.importedRules;
 			await this.onApply();
@@ -248,7 +252,8 @@ export class RuleImportModal extends Modal {
 			this.close();
 		} catch (err: unknown) {
 			const errMsg = err instanceof Error ? err.message : String(err);
-			new Notice(`Import failed: ${errMsg}`);
+			new Notice(t('NOTICE_IMPORT_FAILED', { error: errMsg }));
+			onError?.();
 		}
 	}
 }

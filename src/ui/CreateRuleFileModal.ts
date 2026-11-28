@@ -56,7 +56,7 @@ export class CreateRuleFileModal extends Modal {
 					.setCta()
 					.onClick(async () => {
 						if (!this.fileName) {
-							new Notice('Please enter a file name.');
+							new Notice(t('CREATE_RULE_FILE_ERROR_EMPTY_NAME'));
 							return;
 						}
 

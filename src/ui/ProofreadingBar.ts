@@ -34,6 +34,7 @@ interface RefreshScanOptions {
 	matchedText?: string;
 	replacement?: string;
 	replacedFrom?: number;
+	originalTo?: number;
 	replacedTo?: number;
 }
 
@@ -54,7 +55,6 @@ export class ProofreadingBar {
 	private severityTextEl!: HTMLElement;
 	private messageSpan!: HTMLElement;
 	private variantsContainer!: HTMLElement;
-	private fixBtn!: HTMLButtonElement;
 	private ruleEditBtn!: HTMLButtonElement;
 	private settingsBtn!: HTMLButtonElement;
 	private prevBtn!: HTMLButtonElement;
@@ -69,7 +69,9 @@ export class ProofreadingBar {
 	private isDragging = false;
 	private dragStartY = 0;
 	private initialOffsetY = 0;
+	private cachedDragBaseOffset: number | null = null;
 	private pointerDownHandler: ((e: PointerEvent) => void) | null = null;
+	private activeDragCleanup: (() => void) | null = null;
 
 	// Drawer resizing state
 	private drawerResizeHandleEl!: HTMLElement;
@@ -77,7 +79,15 @@ export class ProofreadingBar {
 	private drawerDragStartY = 0;
 	private drawerStartHeight = 0;
 	private drawerResizePointerDownHandler: ((e: PointerEvent) => void) | null = null;
+	private activeResizeCleanup: (() => void) | null = null;
 	private lastRenderedSectionKey: string | null = null;
+	private cachedHeadings: HeadingInfo[] | null = null;
+	private isClosed = false;
+	private tooltipRetryRafId: number | null = null;
+	private jumpRafId: number | null = null;
+	private currentRefreshToken?: CancellationToken;
+	private refreshGeneration = 0;
+	private bucketVariants: Map<string, Map<string, number>> = new Map();
 
 	// Scanning progress and cancellation
 	private scanningContainerEl!: HTMLElement;
@@ -113,6 +123,8 @@ export class ProofreadingBar {
 	private currentInBracket?: boolean;
 	private selectedVariants = new Set<string>();
 	private floatingTooltipEl?: HTMLElement;
+	private floatingTooltipIssue?: LintIssue;
+	private tooltipScrollRafId: number | null = null;
 	private tooltipDismissHandler?: () => void;
 
 	// Layout management and listeners
@@ -330,15 +342,6 @@ export class ProofreadingBar {
 		// Variants row (below main toolbar, visible only when consistency variants or fix actions exist)
 		this.variantsContainer = this.barEl.createDiv({
 			cls: 'offline-custom-linter-bar-variants is-hidden',
-		});
-		this.fixBtn = this.variantsContainer.createEl('button', {
-			cls: 'offline-custom-linter-bar-fix-btn is-hidden',
-			type: 'button',
-		});
-		this.fixBtn.addEventListener('click', (e) => {
-			e.preventDefault();
-			e.stopPropagation();
-			this.applyCurrentFix();
 		});
 
 		// Drawer section (expandable list)
@@ -567,14 +570,10 @@ export class ProofreadingBar {
 			this.currentInBracket = current.inBracket;
 			this.selectedVariants.clear();
 
-			const sameRuleIssues = this.issues.filter(
-				(i) =>
-					i.ruleId === current.ruleId &&
-					this.isBracketMatching(i.inBracket, current.inBracket),
-			);
-			for (const issue of sameRuleIssues) {
-				if (issue.matchedText) {
-					this.selectedVariants.add(issue.matchedText);
+			const variantMap = this.getBucketVariantMap(current.ruleId, current.inBracket);
+			if (variantMap) {
+				for (const variant of variantMap.keys()) {
+					this.selectedVariants.add(variant);
 				}
 			}
 		}
@@ -693,18 +692,30 @@ export class ProofreadingBar {
 	private updateIssueCounts(): void {
 		this.ruleCounts.clear();
 		this.variantCounts.clear();
+		this.bucketVariants.clear();
 		for (const issue of this.issues) {
 			const ruleKey = getConsistencyBucketKey(issue.ruleId, issue.inBracket);
 			this.ruleCounts.set(ruleKey, (this.ruleCounts.get(ruleKey) || 0) + 1);
 			if (issue.matchedText) {
 				const variantKey = `${ruleKey}\0${issue.matchedText}`;
 				this.variantCounts.set(variantKey, (this.variantCounts.get(variantKey) || 0) + 1);
+				let bucketMap = this.bucketVariants.get(ruleKey);
+				if (!bucketMap) {
+					bucketMap = new Map<string, number>();
+					this.bucketVariants.set(ruleKey, bucketMap);
+				}
+				bucketMap.set(issue.matchedText, (bucketMap.get(issue.matchedText) || 0) + 1);
 			}
 		}
 	}
 
-	public setIssues(issues: LintIssue[], selectIssueId?: string): void {
+	private getBucketVariantMap(ruleId: string, inBracket?: boolean): Map<string, number> | undefined {
+		return this.bucketVariants.get(getConsistencyBucketKey(ruleId, inBracket));
+	}
+
+	public setIssues(issues: LintIssue[], selectIssueId?: string, jumpToSelected = false): void {
 		this.setScanning(false);
+		this.cachedHeadings = null;
 
 		const wasInitialized = this.hasInitializedIssues;
 		this.hasInitializedIssues = true;
@@ -716,7 +727,7 @@ export class ProofreadingBar {
 		const activeRuleId = prevIssue?.ruleId ?? this.currentRuleId;
 		const activeInBracket = prevIssue ? prevIssue.inBracket : this.currentInBracket;
 
-		this.issues = [...issues];
+		this.issues = issues;
 		this.updateIssueCounts();
 
 		if (selectIssueId) {
@@ -823,6 +834,9 @@ export class ProofreadingBar {
 
 		this.isDrawerDirty = true;
 		this.updateUI(true);
+		if (jumpToSelected && selectIssueId && this.currentIndex !== -1) {
+			this.jumpToCurrent(true);
+		}
 		if (this.isDrawerOpen) {
 			this.renderDrawerList(true);
 			this.isDrawerDirty = false;
@@ -932,14 +946,10 @@ export class ProofreadingBar {
 				this.currentRuleId = targetIssue.ruleId;
 				this.currentInBracket = targetIssue.inBracket;
 				this.selectedVariants.clear();
-				const sameRuleIssues = this.issues.filter(
-					(i) =>
-						i.ruleId === targetIssue.ruleId &&
-						this.isBracketMatching(i.inBracket, targetIssue.inBracket),
-				);
-				for (const issue of sameRuleIssues) {
-					if (issue.matchedText) {
-						this.selectedVariants.add(issue.matchedText);
+				const variantMap = this.getBucketVariantMap(targetIssue.ruleId, targetIssue.inBracket);
+				if (variantMap) {
+					for (const variant of variantMap.keys()) {
+						this.selectedVariants.add(variant);
 					}
 				}
 			}
@@ -994,27 +1004,22 @@ export class ProofreadingBar {
 		if (issue.expected !== undefined) {
 			return [issue.expected];
 		}
-		const sameRuleIssues = this.issues.filter(
-			(i) =>
-				i.ruleId === issue.ruleId &&
-				this.isBracketMatching(i.inBracket, issue.inBracket),
-		);
-		const variantCounts = new Map<string, number>();
-		for (const i of sameRuleIssues) {
-			if (i.matchedText !== issue.matchedText) {
-				variantCounts.set(
-					i.matchedText,
-					(variantCounts.get(i.matchedText) || 0) + 1,
-				);
+		const bucketMap = this.getBucketVariantMap(issue.ruleId, issue.inBracket);
+		if (!bucketMap) return [];
+		const candidates: Array<[string, number]> = [];
+		for (const [text, count] of bucketMap.entries()) {
+			if (text !== issue.matchedText) {
+				candidates.push([text, count]);
 			}
 		}
-		return Array.from(variantCounts.entries())
+		return candidates
 			.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 			.map(([text]) => text);
 	}
 
-	private showFloatingTooltip(issue: LintIssue): void {
+	private showFloatingTooltip(issue: LintIssue, retryCount = 0): void {
 		this.hideFloatingTooltip();
+		if (this.isClosed) return;
 
 		const candidates = this.getReplacementCandidates(issue);
 		if (candidates.length === 0) return;
@@ -1024,14 +1029,16 @@ export class ProofreadingBar {
 		if (!cmView) return;
 
 		const startCoords = cmView.coordsAtPos(issue.from);
-		const endCoords = cmView.coordsAtPos(issue.to);
 		if (!startCoords) {
-			// If CM6 hasn't finished measuring coordinates yet after scrolling, retry on next frame
-			window.requestAnimationFrame(() => {
-				if (this.getCurrentIssue()?.id === issue.id) {
-					this.showFloatingTooltip(issue);
-				}
-			});
+			// Retry up to 3 frames if CM6 hasn't finished measuring coordinates after scrolling
+			if (retryCount < 3) {
+				this.tooltipRetryRafId = window.requestAnimationFrame(() => {
+					this.tooltipRetryRafId = null;
+					if (!this.isClosed && this.getCurrentIssue()?.id === issue.id) {
+						this.showFloatingTooltip(issue, retryCount + 1);
+					}
+				});
+			}
 			return;
 		}
 
@@ -1065,24 +1072,81 @@ export class ProofreadingBar {
 		}
 
 		this.floatingTooltipEl = tooltipEl;
+		this.floatingTooltipIssue = issue;
 
-		const rect = tooltipEl.getBoundingClientRect();
-		let left = startCoords.left;
-		let top = startCoords.top - rect.height - 6;
+		this.updateFloatingTooltipPosition();
+		this.setupTooltipDismissListeners();
+	}
 
+	private updateFloatingTooltipPosition(): void {
+		const tooltipEl = this.floatingTooltipEl;
+		const issue = this.floatingTooltipIssue;
+		if (!tooltipEl || !issue || this.isClosed) return;
+
+		const editorWithCm = this.view.editor as unknown as { cm?: EditorView };
+		const cmView = editorWithCm.cm;
+		if (!cmView) return;
+
+		const docLen = cmView.state.doc.length;
+		if (issue.from < 0 || issue.to > docLen || issue.from > issue.to) {
+			this.hideFloatingTooltip();
+			return;
+		}
+
+		const startCoords = cmView.coordsAtPos(issue.from);
+		const endCoords = cmView.coordsAtPos(issue.to);
+		const doc = this.view.containerEl.ownerDocument;
+		const cmScroller = this.view.containerEl.querySelector<HTMLElement>('.cm-scroller');
+		const scrollerRect = cmScroller?.getBoundingClientRect();
 		const barRect = this.containerEl.getBoundingClientRect();
 		const pos = this.plugin.settings.proofreadingBarPosition;
 
-		// If placing above is cut off at the top or overlaps top bar
-		if (top < (pos === 'top' ? barRect.bottom + 6 : 10)) {
-			top = (endCoords?.bottom ?? startCoords.bottom) + 6;
+		const viewportHeight = doc.documentElement.clientHeight;
+		let visibleTop = scrollerRect && scrollerRect.height > 0 ? scrollerRect.top : 0;
+		let visibleBottom =
+			scrollerRect && scrollerRect.height > 0 ? scrollerRect.bottom : viewportHeight;
+
+		if (barRect.height > 0) {
+			if (pos === 'top') {
+				visibleTop = Math.max(visibleTop, barRect.bottom);
+			} else {
+				visibleBottom = Math.min(visibleBottom, barRect.top);
+			}
 		}
 
-		// If placing below overlaps bottom bar or drawer
-		if (pos === 'bottom' && top + rect.height > barRect.top - 4) {
-			top = startCoords.top - rect.height - 6;
-			if (top < 10) {
-				top = Math.max(10, barRect.top - rect.height - 6);
+		if (!startCoords) {
+			tooltipEl.addClass('is-out-of-view');
+			return;
+		}
+
+		const targetTop = startCoords.top;
+		const targetBottom = endCoords?.bottom ?? startCoords.bottom;
+		if (visibleBottom > visibleTop && (targetBottom <= visibleTop || targetTop >= visibleBottom)) {
+			tooltipEl.addClass('is-out-of-view');
+			return;
+		}
+
+		tooltipEl.removeClass('is-out-of-view');
+
+		const rect = tooltipEl.getBoundingClientRect();
+		const minTop = Math.max(10, visibleTop + 6);
+		const maxBottom = Math.min(viewportHeight - 10, visibleBottom - 4);
+
+		let left = startCoords.left;
+		let top = startCoords.top - rect.height - 6;
+
+		// If placing above is cut off at the top or overlaps top bar
+		if (top < minTop) {
+			top = targetBottom + 6;
+		}
+
+		// If placing below overlaps bottom bar, drawer, or bottom edge
+		if (maxBottom > minTop && top + rect.height > maxBottom) {
+			const aboveTop = startCoords.top - rect.height - 6;
+			if (aboveTop >= minTop) {
+				top = aboveTop;
+			} else {
+				top = Math.max(minTop, maxBottom - rect.height);
 			}
 		}
 
@@ -1092,40 +1156,98 @@ export class ProofreadingBar {
 
 		tooltipEl.style.left = `${left}px`;
 		tooltipEl.style.top = `${top}px`;
-
-		this.setupTooltipDismissListeners();
 	}
 
 	private hideFloatingTooltip(): void {
+		if (this.tooltipRetryRafId !== null) {
+			window.cancelAnimationFrame(this.tooltipRetryRafId);
+			this.tooltipRetryRafId = null;
+		}
+		if (this.tooltipScrollRafId !== null) {
+			window.cancelAnimationFrame(this.tooltipScrollRafId);
+			this.tooltipScrollRafId = null;
+		}
 		if (this.floatingTooltipEl) {
 			this.floatingTooltipEl.remove();
 			this.floatingTooltipEl = undefined;
 		}
+		this.floatingTooltipIssue = undefined;
 		this.cleanupTooltipDismissListeners();
 	}
 
 	private setupTooltipDismissListeners(): void {
 		this.cleanupTooltipDismissListeners();
 		const doc = this.view.containerEl.ownerDocument;
-		const showTimestamp = Date.now();
+		const cmScroller = this.view.containerEl.querySelector<HTMLElement>('.cm-scroller');
+		let pointerDownState: { id: number; x: number; y: number; moved: boolean } | null = null;
 
-		const onDismiss = (e: PointerEvent) => {
-			if (
-				this.floatingTooltipEl &&
-				e.targetNode?.instanceOf(Node) &&
-				this.floatingTooltipEl.contains(e.targetNode)
-			) {
+		const isInsideTooltip = (e: PointerEvent): boolean => {
+			if (!this.floatingTooltipEl) return false;
+			const target = e.targetNode ?? e.target;
+			return target instanceof Node && this.floatingTooltipEl.contains(target);
+		};
+
+		const isScrollbarInteraction = (e: PointerEvent): boolean => {
+			if (!cmScroller || e.target !== cmScroller) return false;
+			const rect = cmScroller.getBoundingClientRect();
+			const onVerticalScrollbar =
+				cmScroller.offsetWidth > cmScroller.clientWidth &&
+				e.clientX >= rect.left + cmScroller.clientWidth;
+			const onHorizontalScrollbar =
+				cmScroller.offsetHeight > cmScroller.clientHeight &&
+				e.clientY >= rect.top + cmScroller.clientHeight;
+			return onVerticalScrollbar || onHorizontalScrollbar;
+		};
+
+		const onPointerDown = (e: PointerEvent) => {
+			if (isInsideTooltip(e) || isScrollbarInteraction(e)) {
+				pointerDownState = null;
+				return;
+			}
+			pointerDownState = {
+				id: e.pointerId,
+				x: e.clientX,
+				y: e.clientY,
+				moved: false,
+			};
+		};
+
+		const onPointerMove = (e: PointerEvent) => {
+			if (!pointerDownState || pointerDownState.id !== e.pointerId || pointerDownState.moved) {
+				return;
+			}
+			if (Math.hypot(e.clientX - pointerDownState.x, e.clientY - pointerDownState.y) > 10) {
+				pointerDownState.moved = true;
+			}
+		};
+
+		const onPointerCancel = (e: PointerEvent) => {
+			if (pointerDownState && pointerDownState.id === e.pointerId) {
+				pointerDownState = null;
+			}
+		};
+
+		const onPointerUp = (e: PointerEvent) => {
+			const state = pointerDownState;
+			pointerDownState = null;
+			if (!state || state.id !== e.pointerId || state.moved) {
+				return;
+			}
+			if (Math.hypot(e.clientX - state.x, e.clientY - state.y) > 10) {
+				return;
+			}
+			if (isInsideTooltip(e) || isScrollbarInteraction(e)) {
 				return;
 			}
 			this.hideFloatingTooltip();
 		};
 
-		const onScroll = () => {
-			// Ignore residual scroll events triggered immediately after programmatic scrollIntoView
-			if (Date.now() - showTimestamp < 250) {
-				return;
-			}
-			this.hideFloatingTooltip();
+		const onScrollOrResize = () => {
+			if (this.tooltipScrollRafId !== null) return;
+			this.tooltipScrollRafId = window.requestAnimationFrame(() => {
+				this.tooltipScrollRafId = null;
+				this.updateFloatingTooltipPosition();
+			});
 		};
 
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -1135,16 +1257,22 @@ export class ProofreadingBar {
 		};
 
 		this.tooltipDismissHandler = () => {
-			doc.removeEventListener('pointerdown', onDismiss, true);
+			doc.removeEventListener('pointerdown', onPointerDown, true);
+			doc.removeEventListener('pointermove', onPointerMove, true);
+			doc.removeEventListener('pointerup', onPointerUp, true);
+			doc.removeEventListener('pointercancel', onPointerCancel, true);
 			doc.removeEventListener('keydown', onKeyDown, true);
-			const cmScroller = this.view.containerEl.querySelector<HTMLElement>('.cm-scroller');
-			cmScroller?.removeEventListener('scroll', onScroll);
+			cmScroller?.removeEventListener('scroll', onScrollOrResize);
+			window.removeEventListener('resize', onScrollOrResize);
 		};
 
-		doc.addEventListener('pointerdown', onDismiss, true);
+		doc.addEventListener('pointerdown', onPointerDown, true);
+		doc.addEventListener('pointermove', onPointerMove, true);
+		doc.addEventListener('pointerup', onPointerUp, true);
+		doc.addEventListener('pointercancel', onPointerCancel, true);
 		doc.addEventListener('keydown', onKeyDown, true);
-		const cmScroller = this.view.containerEl.querySelector<HTMLElement>('.cm-scroller');
-		cmScroller?.addEventListener('scroll', onScroll, { passive: true });
+		cmScroller?.addEventListener('scroll', onScrollOrResize, { passive: true });
+		window.addEventListener('resize', onScrollOrResize, { passive: true });
 	}
 
 	private cleanupTooltipDismissListeners(): void {
@@ -1169,6 +1297,7 @@ export class ProofreadingBar {
 		}
 		new Notice(t('PROOFREADING_NOTICE_ISSUE_FIXED', { expected: replacement }));
 		const replacedFrom = issue.from;
+		const originalTo = issue.to;
 		const replacedTo = issue.from + replacement.length;
 		void this.refreshScan({
 			autoJump: true,
@@ -1177,6 +1306,7 @@ export class ProofreadingBar {
 			matchedText: issue.matchedText,
 			replacement,
 			replacedFrom,
+			originalTo,
 			replacedTo,
 		});
 	}
@@ -1211,18 +1341,28 @@ export class ProofreadingBar {
 			this.highlightDrawerItem();
 		}
 
-		window.requestAnimationFrame(() => {
+		if (this.jumpRafId !== null) {
+			window.cancelAnimationFrame(this.jumpRafId);
+			this.jumpRafId = null;
+		}
+		this.jumpRafId = window.requestAnimationFrame(() => {
+			this.jumpRafId = null;
+			if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
 			const aligned = this.scrollToIssueSafely(issue);
 			if (!aligned) {
 				// If target line is not yet rendered by CM6 during long-distance jump, retry next frame
-				window.requestAnimationFrame(() => {
+				this.jumpRafId = window.requestAnimationFrame(() => {
+					this.jumpRafId = null;
+					if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
 					this.scrollToIssueSafely(issue);
 					if (showTooltip) {
 						this.showFloatingTooltip(issue);
 					}
 				});
 			} else if (showTooltip) {
-				window.requestAnimationFrame(() => {
+				this.jumpRafId = window.requestAnimationFrame(() => {
+					this.jumpRafId = null;
+					if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
 					this.showFloatingTooltip(issue);
 				});
 			}
@@ -1316,16 +1456,11 @@ export class ProofreadingBar {
 		}
 	}
 
-	private applyCurrentFix(): void {
-		const issue = this.getCurrentIssue();
-		if (!issue) return;
-		const candidates = this.getReplacementCandidates(issue);
-		const candidate = candidates[0];
-		if (!candidate) return;
-		this.applyReplacement(issue, candidate);
-	}
-
 	public async refreshScan(options?: RefreshScanOptions): Promise<void> {
+		if (this.isClosed) return;
+		this.currentRefreshToken?.cancel();
+		const gen = ++this.refreshGeneration;
+
 		const editor = this.view.editor;
 		const text = editor.getValue();
 		const file = this.view.file;
@@ -1339,6 +1474,7 @@ export class ProofreadingBar {
 		const ignoreFrontmatter = this.plugin.settings.ignoreFrontmatter ?? true;
 		const startLine = this.plugin.ruleManager.getNoteStartLine?.(file) ?? 0;
 		const startOffset = startLine > 1 ? getLineStartOffset(text, startLine) : 0;
+		const cmView = (editor as unknown as { cm?: EditorView }).cm;
 
 		if (effectiveScope !== 'entire') {
 			const cursorOffset = options?.replacedTo ?? editor.posToOffset(editor.getCursor());
@@ -1358,6 +1494,7 @@ export class ProofreadingBar {
 				});
 			} else {
 				const token = new CancellationToken();
+				this.currentRefreshToken = token;
 				this.setScanning(true, token);
 				newIssues = await scanTextAsync(sectionText, compiledRules, {
 					baseOffset: range.from,
@@ -1367,6 +1504,9 @@ export class ProofreadingBar {
 					startOffset,
 					onProgress: (p) => this.updateScanningProgress(p.percent),
 				});
+				if (gen !== this.refreshGeneration || token.isCancelled || this.isClosed) {
+					return;
+				}
 				this.setScanning(false);
 			}
 
@@ -1377,43 +1517,77 @@ export class ProofreadingBar {
 					issue.col = pos.ch + 1;
 				}
 				globalScanCache.set(cacheKey, sectionText, newIssues);
+				this.plugin.linterManager?.clearPendingChanges(cmView);
 				this.plugin.setLastScanIssues(newIssues);
-				this.setIssues(newIssues);
-				const cmView = (editor as unknown as { cm?: EditorView }).cm;
 				if (cmView) {
 					this.plugin.linterManager?.setViewDiagnostics(cmView, newIssues);
 				}
-				this.plugin.linterManager?.reconfigureAll(this.plugin.app);
 			}
 		} else {
-			const token = new CancellationToken();
-			this.setScanning(true, token);
-
-			try {
-				newIssues = await scanTextAsync(text, compiledRules, {
+			// Fast-path: attempt instantaneous incremental scan right after an in-bar replacement
+			if (
+				options?.replacedFrom !== undefined &&
+				options?.originalTo !== undefined &&
+				options?.replacedTo !== undefined &&
+				this.plugin.linterManager
+			) {
+				newIssues = this.plugin.linterManager.tryIncrementalScanForEdit(
+					cmView,
+					fileKey,
+					text,
+					{
+						fromA: options.replacedFrom,
+						toA: options.originalTo,
+						fromB: options.replacedFrom,
+						toB: options.replacedTo,
+					},
+					compiledRules,
 					consistencyMatcher,
-					cancellationToken: token,
-					ignoreFrontmatter,
-					startLine,
-					startOffset,
-					onProgress: (p) => this.updateScanningProgress(p.percent),
-				});
+					{ ignoreFrontmatter, startLine, startOffset },
+				);
+			}
 
-				this.setScanning(false);
-				if (newIssues !== null) {
-					globalScanCache.set(fileKey, text, newIssues);
-					this.plugin.setLastScanIssues(newIssues);
-					this.setIssues(newIssues);
-					const cmView = (editor as unknown as { cm?: EditorView }).cm;
-					if (cmView) {
-						this.plugin.linterManager?.setViewDiagnostics(cmView, newIssues);
-					}
-					this.plugin.linterManager?.reconfigureAll(this.plugin.app);
+			if (newIssues !== null) {
+				this.plugin.setLastScanIssues(newIssues);
+				if (cmView) {
+					this.plugin.linterManager?.setViewDiagnostics(cmView, newIssues);
 				}
-			} catch (err) {
-				this.setScanning(false);
-				console.error('[OfflineCustomLinter] refreshScan error:', err);
-				return;
+			} else {
+				const token = new CancellationToken();
+				this.currentRefreshToken = token;
+				this.setScanning(true, token);
+
+				try {
+					newIssues = await scanTextAsync(text, compiledRules, {
+						consistencyMatcher,
+						cancellationToken: token,
+						ignoreFrontmatter,
+						startLine,
+						startOffset,
+						onProgress: (p) => this.updateScanningProgress(p.percent),
+					});
+
+					if (gen !== this.refreshGeneration || token.isCancelled || this.isClosed) {
+						return;
+					}
+					this.setScanning(false);
+					if (newIssues !== null) {
+						globalScanCache.set(fileKey, text, newIssues);
+						// Keep CM6 incremental state in sync so subsequent edits never apply stale deltas
+						this.plugin.linterManager?.invalidateFileState(fileKey);
+						this.plugin.linterManager?.clearPendingChanges(cmView);
+						this.plugin.setLastScanIssues(newIssues);
+						if (cmView) {
+							this.plugin.linterManager?.setViewDiagnostics(cmView, newIssues);
+						}
+					}
+				} catch (err) {
+					if (gen === this.refreshGeneration) {
+						this.setScanning(false);
+					}
+					console.error('[OfflineCustomLinter] refreshScan error:', err);
+					return;
+				}
 			}
 		}
 		if (options?.autoJump) {
@@ -1561,23 +1735,30 @@ export class ProofreadingBar {
 	}
 
 	private getDocHeadings(): HeadingInfo[] {
+		if (this.cachedHeadings !== null) {
+			return this.cachedHeadings;
+		}
 		const file = this.view.file;
 		if (file) {
 			const cache = this.plugin.app.metadataCache.getFileCache(file);
-			if (cache?.headings && cache.headings.length > 0) {
-				return headingCacheToHeadingInfo(cache.headings);
+			if (cache) {
+				// Trust Obsidian metadataCache even when headings is empty/undefined to avoid 1MB editor.getValue()
+				this.cachedHeadings = headingCacheToHeadingInfo(cache.headings ?? []);
+				return this.cachedHeadings;
 			}
 		}
 
 		try {
 			const text = this.view.editor?.getValue();
 			if (text) {
-				return findHeadings(text);
+				this.cachedHeadings = findHeadings(text);
+				return this.cachedHeadings;
 			}
 		} catch {
 			// Ignore editor access failure
 		}
-		return [];
+		this.cachedHeadings = [];
+		return this.cachedHeadings;
 	}
 
 	private updateSeverityButton(current?: LintIssue): void {
@@ -1705,27 +1886,13 @@ export class ProofreadingBar {
 						e.stopPropagation();
 						this.applyReplacement(current, cand);
 					});
-					if (i === 0) {
-						this.fixBtn = fixBtn;
-					}
 				}
 			}
 
-			// 2. Filter group (All in one unified group)
-			const sameRuleIssues = this.issues.filter(
-				(i) =>
-					i.ruleId === current.ruleId &&
-					this.isBracketMatching(i.inBracket, current.inBracket),
-			);
-			const variantCounts = new Map<string, number>();
-			for (const issue of sameRuleIssues) {
-				if (issue.matchedText) {
-					variantCounts.set(
-						issue.matchedText,
-						(variantCounts.get(issue.matchedText) || 0) + 1,
-					);
-				}
-			}
+			// 2. Filter group (All in one unified group) - O(1) lookup from precomputed bucketVariants/ruleCounts
+			const currentBucketKey = getConsistencyBucketKey(current.ruleId, current.inBracket);
+			const variantCounts = this.bucketVariants.get(currentBucketKey) ?? new Map<string, number>();
+			const sameRuleCount = this.ruleCounts.get(currentBucketKey) ?? 0;
 
 			const isFilterActiveForThisRule =
 				this.filterSameRule &&
@@ -1807,8 +1974,8 @@ export class ProofreadingBar {
 					});
 				}
 			} else if (
-				sameRuleIssues.length > 1 ||
-				this.issues.length > sameRuleIssues.length
+				sameRuleCount > 1 ||
+				this.issues.length > sameRuleCount
 			) {
 				// Single-variant or standard rule: show unified rule filter button
 				hasSecondRowContent = true;
@@ -1836,7 +2003,7 @@ export class ProofreadingBar {
 					ruleFilterBtn.title = t(
 						'PROOFREADING_FILTER_RULE_BUTTON_TOOLTIP',
 						{
-							count: String(sameRuleIssues.length),
+							count: String(sameRuleCount),
 						},
 					);
 				}
@@ -1848,7 +2015,7 @@ export class ProofreadingBar {
 				ruleFilterBtn.createSpan({
 					cls: 'offline-custom-linter-bar-filter-btn-text',
 					text: t('PROOFREADING_FILTER_RULE_BUTTON', {
-						count: String(sameRuleIssues.length),
+						count: String(sameRuleCount),
 					}),
 				});
 
@@ -1941,10 +2108,14 @@ export class ProofreadingBar {
 			cls: 'offline-custom-linter-drawer-item-loc',
 			text: `${issue.line}:${issue.col}`,
 		});
+		const locLabel = t('PROOFREADING_LINE_COL_TOOLTIP', {
+			line: issue.line,
+			col: issue.col,
+		});
 		if (showSection && heading) {
-			lineCol.title = `[H${heading.level}: ${heading.headingText}] Line ${issue.line}, Col ${issue.col}`;
+			lineCol.title = `[H${heading.level}: ${heading.headingText}] ${locLabel}`;
 		} else {
-			lineCol.title = `Line ${issue.line}, Col ${issue.col}`;
+			lineCol.title = locLabel;
 		}
 
 		this.renderIssueContext(itemEl, issue);
@@ -2149,17 +2320,24 @@ export class ProofreadingBar {
 			if (cmView) {
 				const doc = cmView.state.doc;
 				const docLen = doc.length;
-				const start = Math.max(0, issue.from - contextChars);
-				const end = Math.min(docLen, issue.to + contextChars);
-				const rawPrefix = doc.sliceString(start, issue.from);
-				const rawSuffix = doc.sliceString(issue.to, end);
+				const isAligned =
+					issue.from >= 0 &&
+					issue.to <= docLen &&
+					issue.from <= issue.to &&
+					doc.sliceString(issue.from, issue.to) === issue.matchedText;
+				if (isAligned) {
+					const start = Math.max(0, issue.from - contextChars);
+					const end = Math.min(docLen, issue.to + contextChars);
+					const rawPrefix = doc.sliceString(start, issue.from);
+					const rawSuffix = doc.sliceString(issue.to, end);
 
-				// Clip context at newlines so surrounding context does not cross lines
-				const lastNewlineIndex = Math.max(rawPrefix.lastIndexOf('\n'), rawPrefix.lastIndexOf('\r'));
-				prefix = (lastNewlineIndex !== -1 ? rawPrefix.slice(lastNewlineIndex + 1) : rawPrefix).replace(/\t/g, ' ');
+					// Clip context at newlines so surrounding context does not cross lines
+					const lastNewlineIndex = Math.max(rawPrefix.lastIndexOf('\n'), rawPrefix.lastIndexOf('\r'));
+					prefix = (lastNewlineIndex !== -1 ? rawPrefix.slice(lastNewlineIndex + 1) : rawPrefix).replace(/\t/g, ' ');
 
-				const firstNewlineIndex = rawSuffix.search(/[\r\n]/);
-				suffix = (firstNewlineIndex !== -1 ? rawSuffix.slice(0, firstNewlineIndex) : rawSuffix).replace(/\t/g, ' ');
+					const firstNewlineIndex = rawSuffix.search(/[\r\n]/);
+					suffix = (firstNewlineIndex !== -1 ? rawSuffix.slice(0, firstNewlineIndex) : rawSuffix).replace(/\t/g, ' ');
+				}
 			}
 		} catch {
 			// Fallback: no prefix or suffix on access failure
@@ -2253,10 +2431,15 @@ export class ProofreadingBar {
 		// MutationObserver for in-document search container (.document-search-container)
 		if (typeof MutationObserver !== 'undefined') {
 			this.searchObserver = new MutationObserver((mutations) => {
+				const cmScroller = this.view.containerEl.querySelector('.cm-scroller');
 				let relevant = false;
 				for (const m of mutations) {
-					// Ignore any mutations that originated within ProofreadingBar container
-					if (this.containerEl.contains(m.target)) {
+					// Fast-path: ignore high-frequency CodeMirror editor mutations (typing/scrolling/decorations)
+					// and mutations originating inside ProofreadingBar itself
+					if (
+						this.containerEl.contains(m.target) ||
+						(cmScroller && cmScroller.contains(m.target))
+					) {
 						continue;
 					}
 					for (let i = 0; i < m.addedNodes.length; i++) {
@@ -2403,8 +2586,11 @@ export class ProofreadingBar {
 			this.isDragging = false;
 			this.dragStartY = e.clientY;
 			const isKeyboard = this.isKeyboardActive();
+			const startPos = this.plugin.settings.proofreadingBarPosition;
+			this.cachedDragBaseOffset =
+				startPos === 'bottom' ? this.getBaseBottomOffset() : this.getBaseTopOffset();
 			this.initialOffsetY =
-				this.plugin.settings.proofreadingBarPosition === 'bottom' && isKeyboard
+				startPos === 'bottom' && isKeyboard
 					? (this.plugin.settings.proofreadingBarKeyboardOffsetY ?? 0)
 					: (this.plugin.settings.proofreadingBarOffsetY ?? 0);
 
@@ -2425,19 +2611,25 @@ export class ProofreadingBar {
 						newOffset = Math.max(0, this.initialOffsetY + dy);
 					}
 
-					if (pos === 'bottom' && this.isKeyboardActive()) {
+					if (pos === 'bottom' && isKeyboard) {
 						this.plugin.settings.proofreadingBarKeyboardOffsetY = Math.round(newOffset);
 					} else {
 						this.plugin.settings.proofreadingBarOffsetY = Math.round(newOffset);
 					}
-					this.updatePositionOnly();
+					this.updatePositionOnly(isKeyboard);
 				}
 			};
 
-			const onPointerUp = () => {
+			const cleanupDrag = () => {
 				window.removeEventListener('pointermove', onPointerMove);
 				window.removeEventListener('pointerup', onPointerUp);
 				window.removeEventListener('pointercancel', onPointerUp);
+				this.activeDragCleanup = null;
+				this.cachedDragBaseOffset = null;
+			};
+
+			const onPointerUp = () => {
+				cleanupDrag();
 
 				if (this.isDragging) {
 					this.containerEl.removeClass('is-dragging');
@@ -2447,6 +2639,7 @@ export class ProofreadingBar {
 				}
 			};
 
+			this.activeDragCleanup = cleanupDrag;
 			window.addEventListener('pointermove', onPointerMove, { passive: false });
 			window.addEventListener('pointerup', onPointerUp);
 			window.addEventListener('pointercancel', onPointerUp);
@@ -2509,10 +2702,15 @@ export class ProofreadingBar {
 				this.scheduleUpdateLayout();
 			};
 
-			const onPointerUp = () => {
+			const cleanupResize = () => {
 				window.removeEventListener('pointermove', onPointerMove);
 				window.removeEventListener('pointerup', onPointerUp);
 				window.removeEventListener('pointercancel', onPointerUp);
+				this.activeResizeCleanup = null;
+			};
+
+			const onPointerUp = () => {
+				cleanupResize();
 
 				if (this.isResizingDrawer) {
 					this.drawerEl.removeClass('is-resizing');
@@ -2526,6 +2724,7 @@ export class ProofreadingBar {
 				}
 			};
 
+			this.activeResizeCleanup = cleanupResize;
 			window.addEventListener('pointermove', onPointerMove, { passive: false });
 			window.addEventListener('pointerup', onPointerUp);
 			window.addEventListener('pointercancel', onPointerUp);
@@ -2534,18 +2733,18 @@ export class ProofreadingBar {
 		this.drawerResizeHandleEl.addEventListener('pointerdown', this.drawerResizePointerDownHandler);
 	}
 
-	private updatePositionOnly(): void {
-		const isKeyboard = this.isKeyboardActive();
+	private updatePositionOnly(isKeyboardOverride?: boolean): void {
+		const isKeyboard = isKeyboardOverride ?? this.isKeyboardActive();
 		const userOffsetY =
 			this.plugin.settings.proofreadingBarPosition === 'bottom' && isKeyboard
 				? (this.plugin.settings.proofreadingBarKeyboardOffsetY ?? 0)
 				: (this.plugin.settings.proofreadingBarOffsetY ?? 0);
 
 		if (this.plugin.settings.proofreadingBarPosition === 'bottom') {
-			const baseBottom = this.getBaseBottomOffset();
+			const baseBottom = this.cachedDragBaseOffset ?? this.getBaseBottomOffset();
 			this.containerEl.style.bottom = `${baseBottom + userOffsetY}px`;
 		} else {
-			const baseTop = this.getBaseTopOffset();
+			const baseTop = this.cachedDragBaseOffset ?? this.getBaseTopOffset();
 			// Avoid stacking userOffsetY on top of search UI height (which already includes mobile header padding)
 			this.containerEl.style.top = `${Math.max(baseTop, userOffsetY)}px`;
 		}
@@ -2674,30 +2873,33 @@ export class ProofreadingBar {
 	public updateLayout(): void {
 		if (!this.containerEl.parentElement) return;
 
+		// Batch all DOM reads before any DOM writes to avoid forced synchronous reflows
 		const isKeyboard = this.isKeyboardActive();
+		const pos = this.plugin.settings.proofreadingBarPosition;
 		const userOffsetY =
-			this.plugin.settings.proofreadingBarPosition === 'bottom' && isKeyboard
+			pos === 'bottom' && isKeyboard
 				? (this.plugin.settings.proofreadingBarKeyboardOffsetY ?? 0)
 				: (this.plugin.settings.proofreadingBarOffsetY ?? 0);
 
 		const cmScroller = this.view.containerEl.querySelector<HTMLElement>('.cm-scroller');
+		const containerRect = cmScroller ? this.view.containerEl.getBoundingClientRect() : null;
+		const scrollerRect = cmScroller ? cmScroller.getBoundingClientRect() : null;
+		const barHeight = cmScroller ? this.barEl.offsetHeight : 0;
 
-		if (this.plugin.settings.proofreadingBarPosition === 'bottom') {
+		if (pos === 'bottom') {
 			const baseBottom = this.getBaseBottomOffset();
 			const finalBottom = baseBottom + userOffsetY;
 
+			// DOM writes
 			this.containerEl.style.bottom = `${finalBottom}px`;
 			this.containerEl.style.removeProperty('top');
 
-			// Scroll padding: only add the height that actually overlaps cmScroller
-			if (cmScroller) {
-				const containerRect = this.view.containerEl.getBoundingClientRect();
-				const scrollerRect = cmScroller.getBoundingClientRect();
-				const barTop = containerRect.bottom - baseBottom - this.barEl.offsetHeight;
+			if (cmScroller && containerRect && scrollerRect) {
+				const barTop = containerRect.bottom - baseBottom - barHeight;
 				const overlapHeight =
 					scrollerRect.height > 0
 						? Math.max(0, Math.ceil(scrollerRect.bottom - barTop))
-						: this.barEl.offsetHeight + baseBottom;
+						: barHeight + baseBottom;
 				const newPad = `${overlapHeight}px`;
 				if (cmScroller.style.paddingBottom !== newPad) {
 					cmScroller.style.paddingBottom = newPad;
@@ -2705,28 +2907,29 @@ export class ProofreadingBar {
 				}
 			}
 		} else {
-			// Top position
 			const baseTop = this.getBaseTopOffset();
 			const finalTop = Math.max(baseTop, userOffsetY);
 
+			// DOM writes
 			this.containerEl.style.top = `${finalTop}px`;
 			this.containerEl.style.removeProperty('bottom');
 
-			// Scroll padding: only add the height that actually overlaps cmScroller
-			if (cmScroller) {
-				const containerRect = this.view.containerEl.getBoundingClientRect();
-				const scrollerRect = cmScroller.getBoundingClientRect();
-				const barBottom = containerRect.top + finalTop + this.barEl.offsetHeight;
+			if (cmScroller && containerRect && scrollerRect) {
+				const barBottom = containerRect.top + finalTop + barHeight;
 				const overlapHeight =
 					scrollerRect.height > 0
 						? Math.max(0, Math.ceil(barBottom - scrollerRect.top))
-						: this.barEl.offsetHeight + finalTop;
+						: barHeight + finalTop;
 				const newPad = `${overlapHeight}px`;
 				if (cmScroller.style.paddingTop !== newPad) {
 					cmScroller.style.paddingTop = newPad;
 					cmScroller.style.removeProperty('padding-bottom');
 				}
 			}
+		}
+
+		if (this.floatingTooltipEl) {
+			this.updateFloatingTooltipPosition();
 		}
 	}
 
@@ -2736,6 +2939,10 @@ export class ProofreadingBar {
 	}
 
 	public close(): void {
+		if (this.isClosed) return;
+		this.isClosed = true;
+		this.currentRefreshToken?.cancel();
+
 		if (this.scanningTimer !== null) {
 			window.clearTimeout(this.scanningTimer);
 			this.scanningTimer = null;
@@ -2744,6 +2951,16 @@ export class ProofreadingBar {
 			window.clearTimeout(this.minDisplayTimer);
 			this.minDisplayTimer = null;
 		}
+		if (this.tooltipRetryRafId !== null) {
+			window.cancelAnimationFrame(this.tooltipRetryRafId);
+			this.tooltipRetryRafId = null;
+		}
+		if (this.jumpRafId !== null) {
+			window.cancelAnimationFrame(this.jumpRafId);
+			this.jumpRafId = null;
+		}
+		this.activeDragCleanup?.();
+		this.activeResizeCleanup?.();
 
 		this.hideFloatingTooltip();
 		this.cleanupLayoutListeners();
@@ -2774,6 +2991,7 @@ export class ProofreadingBar {
 			cmScroller.style.removeProperty('padding-top');
 		}
 
+		this.cachedHeadings = null;
 		this.containerEl.detach();
 		this.plugin.proofreadingManager?.onBarClosed(this.view);
 	}
@@ -2796,6 +3014,17 @@ export class ProofreadingManager {
 				}
 			}),
 		);
+		// Prune ProofreadingBar instances whose MarkdownView leaf was closed to prevent leaks
+		this.plugin.registerEvent(
+			this.plugin.app.workspace.on('layout-change', () => {
+				for (const [view, bar] of Array.from(this.activeBars.entries())) {
+					if (!view.containerEl.isConnected) {
+						bar.close();
+						this.activeBars.delete(view);
+					}
+				}
+			}),
+		);
 	}
 
 	public isBarActive(view: MarkdownView): boolean {
@@ -2807,17 +3036,17 @@ export class ProofreadingManager {
 		this.plugin.linterManager?.ensureUserCursorSaved(cmView);
 
 		let bar = this.activeBars.get(view);
+		const isNew = !bar;
 		if (!bar) {
 			bar = new ProofreadingBar(this.plugin, view);
 			this.activeBars.set(view, bar);
 		}
 
-		bar.updateLayout();
-		const issues = this.plugin.getLastScanIssues();
-		bar.setIssues(issues, selectIssueId);
-		if (selectIssueId) {
-			bar.selectIssueById(selectIssueId);
+		if (!isNew) {
+			bar.updateLayout();
 		}
+		const issues = this.plugin.getLastScanIssues();
+		bar.setIssues(issues, selectIssueId, Boolean(selectIssueId));
 		return bar;
 	}
 

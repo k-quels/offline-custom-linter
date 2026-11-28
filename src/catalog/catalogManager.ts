@@ -171,14 +171,9 @@ export class CatalogManager {
 
 			if (res.status >= 200 && res.status < 300) {
 				const isMd = item.path.endsWith('.md');
-				let parsed: RuleFile;
-				if (isMd) {
-					parsed = parseRuleFileContent(res.text, true);
-				} else if (res.json && typeof res.json === 'object') {
-					parsed = res.json as RuleFile;
-				} else {
-					parsed = parseRuleFileContent(res.text, false);
-				}
+				const parsed = isMd
+					? parseRuleFileContent(res.text, true)
+					: (JSON.parse(res.text) as RuleFile);
 
 				if (!parsed || !Array.isArray(parsed.rules)) {
 					throw new Error('Invalid rule file downloaded: missing "rules" array.');

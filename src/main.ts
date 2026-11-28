@@ -12,6 +12,7 @@ import { ProofreadingManager } from './ui/ProofreadingBar';
 import { registerCommands } from './commands';
 import { LintIssue } from './rules/types';
 import { applySeverityStyles, clearSeverityStyles } from './utils/severityStyles';
+import { clearHeadingCache } from './linter/sectionHelper';
 
 export default class OfflineCustomLinterPlugin extends Plugin {
 	settings!: OfflineCustomLinterSettings;
@@ -20,6 +21,16 @@ export default class OfflineCustomLinterPlugin extends Plugin {
 	catalogManager!: CatalogManager;
 	proofreadingManager!: ProofreadingManager;
 	private lastScanIssues: LintIssue[] = [];
+	private scheduledReconfigureViews = new Set<EditorView>();
+
+	private scheduleReconfigure(view: EditorView): void {
+		if (this.scheduledReconfigureViews.has(view)) return;
+		this.scheduledReconfigureViews.add(view);
+		queueMicrotask(() => {
+			if (!this.scheduledReconfigureViews.delete(view)) return;
+			this.linterManager?.reconfigure(view);
+		});
+	}
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -45,14 +56,15 @@ export default class OfflineCustomLinterPlugin extends Plugin {
 			this.proofreadingManager.refreshAll();
 		});
 
-		// Trigger lint check when opening, switching files, or returning to a leaf
+		// Trigger lint check when opening, switching files, or returning to a leaf (deduplicated per microtask)
 		this.registerEvent(
-			this.app.workspace.on('file-open', () => {
+			this.app.workspace.on('file-open', (file) => {
 				const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
 				if (activeView?.editor) {
 					const editor = activeView.editor as unknown as { cm?: EditorView };
 					if (editor.cm) {
-						this.linterManager.reconfigure(editor.cm);
+						this.linterManager.refreshViewFileCache(editor.cm, file);
+						this.scheduleReconfigure(editor.cm);
 					}
 				}
 			}),
@@ -62,7 +74,8 @@ export default class OfflineCustomLinterPlugin extends Plugin {
 				if (leaf?.view instanceof MarkdownView && leaf.view.editor) {
 					const editor = leaf.view.editor as unknown as { cm?: EditorView };
 					if (editor.cm) {
-						this.linterManager.reconfigure(editor.cm);
+						this.linterManager.refreshViewFileCache(editor.cm, leaf.view.file);
+						this.scheduleReconfigure(editor.cm);
 					}
 				}
 			}),
@@ -76,16 +89,21 @@ export default class OfflineCustomLinterPlugin extends Plugin {
 		registerCommands(this);
 		this.addSettingTab(new OfflineCustomLinterSettingTab(this.app, this));
 
-		// Ensure rules are loaded once the vault file index is fully ready
+		// Fallback load on cold startup if vault file index was not yet populated during onload
 		this.app.workspace.onLayoutReady(async () => {
-			await this.ruleManager.loadRules();
+			if (this.ruleManager.getInstalledRuleFiles().length === 0) {
+				await this.ruleManager.ensureRulesFolder();
+				await this.ruleManager.loadRules();
+			}
 		});
 	}
 
 	onunload(): void {
+		this.scheduledReconfigureViews.clear();
 		clearSeverityStyles();
-		this.proofreadingManager.destroy();
-		this.ruleManager.destroy();
+		clearHeadingCache();
+		this.proofreadingManager?.destroy();
+		this.ruleManager?.destroy();
 	}
 
 	applyAppearanceSettings(): void {

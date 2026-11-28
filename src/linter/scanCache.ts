@@ -35,6 +35,8 @@ export interface CachedScanResult {
 	timestamp: number;
 }
 
+const MAX_CACHE_ENTRIES = 10;
+
 export class ScanCacheManager {
 	private cache = new Map<string, CachedScanResult>();
 	private rulesRevision = 1;
@@ -62,20 +64,41 @@ export class ScanCacheManager {
 		const currentFp = computeTextFingerprint(text);
 		if (entry.fingerprint !== currentFp) return null;
 
+		// Refresh LRU order
+		this.cache.delete(fileKey);
+		this.cache.set(fileKey, entry);
 		return entry.issues;
 	}
 
 	/**
-	 * Stores the scan result in cache.
+	 * Stores the scan result in cache with LRU eviction to bound mobile memory usage.
 	 */
 	public set(fileKey: string, text: string, issues: LintIssue[]): void {
 		const fingerprint = computeTextFingerprint(text);
+		this.cache.delete(fileKey);
 		this.cache.set(fileKey, {
 			fingerprint,
 			rulesRev: this.rulesRevision,
 			issues: [...issues],
 			timestamp: Date.now(),
 		});
+		while (this.cache.size > MAX_CACHE_ENTRIES) {
+			const oldestKey = this.cache.keys().next().value;
+			if (oldestKey === undefined) break;
+			this.cache.delete(oldestKey);
+		}
+	}
+
+	/**
+	 * Removes all cache entries associated with a specific file path.
+	 */
+	public invalidateFile(fileKey: string): void {
+		const scopedPrefix = `${fileKey}:`;
+		for (const key of Array.from(this.cache.keys())) {
+			if (key === fileKey || key.startsWith(scopedPrefix)) {
+				this.cache.delete(key);
+			}
+		}
 	}
 
 	/**

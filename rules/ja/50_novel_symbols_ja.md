@@ -13,7 +13,7 @@
     {"id":"single-dash","type":"regex","pattern":"(?<![―—])([―—])(?![―—])","expected":"――","message":"ダッシュが単独で使用されています","severity":"info"},
     {"id":"half-width-space","type":"regex","pattern":"(?<=[一-龠ぁ-んァ-ヶー！？!?、。）」』]) +(?=[一-龠ぁ-んァ-ヶー！？!?、。（「『])","message":"和文中に半角スペースがあります","severity":"warning"},
     {"id":"leading-trailing-space","type":"regex","pattern":"^ +(?=[一-龠ぁ-んァ-ヶー！？!?、（「『])|(?<=[一-龠ぁ-んァ-ヶー！？!?、。）」』]) +(?=\\r?$)","flags":"m","message":"行頭/行末に半角スペースがあります","severity":"info"},
-    {"id":"missing-space-after-exclamation","type":"regex","pattern":"([！？!?])([^\\s！？!?」』）)］\\]｝｝])","message":"感嘆符・疑問符の直後に空白がありません","severity":"warning"}
+    {"id":"missing-space-after-exclamation","type":"regex","pattern":"([！？!?])([^\\s！？!?」』）)］\\]｝｝\"\'”’])","message":"感嘆符・疑問符の直後に空白がありません","severity":"warning"}
   ]
 }
 ```

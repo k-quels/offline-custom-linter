@@ -39,7 +39,8 @@ const SEVERITY_TARGETS: SeverityStyleTarget[] = [
 ];
 
 function createLintWaveUrl(color: string): string {
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="6" height="3"><path d="m0 2.5 l2 -1.5 l1 0 l2 1.5 l1 0" stroke="${color}" fill="none" stroke-width=".7"/></svg>`;
+	const safeColor = color.replace(/["'<>]/g, '');
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="6" height="3"><path d="m0 2.5 l2 -1.5 l1 0 l2 1.5 l1 0" stroke="${safeColor}" fill="none" stroke-width=".7"/></svg>`;
 	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
@@ -78,21 +79,43 @@ export function applySeverityStyles(
 	const body = targetDoc.body;
 	if (!body) return;
 
-	const waveCssRules: string[] = [];
+	// Batch DOM writes and probe elements to avoid multiple synchronous reflows
+	const probes: Array<{ target: SeverityStyleTarget; el: HTMLSpanElement }> = [];
+	const customColors = new Map<SeverityStyleTarget, string>();
 
 	for (const target of SEVERITY_TARGETS) {
 		const customColor = settings[target.settingKey]?.trim() ?? '';
+		customColors.set(target, customColor);
 		if (customColor) {
 			body.style.setProperty(target.colorVar, customColor);
 			body.classList.add(target.activeClass);
 		} else {
 			body.style.removeProperty(target.colorVar);
 			body.classList.remove(target.activeClass);
+			const probe = targetDoc.createElement('span');
+			probe.className = 'offline-custom-linter-setting-hidden';
+			probe.style.setProperty(
+				'color',
+				`var(${target.defaultCssVar}, var(${target.themeFallbackCssVar}))`,
+			);
+			body.appendChild(probe);
+			probes.push({ target, el: probe });
 		}
+	}
 
-		const resolvedWaveColor =
-			customColor ||
-			resolveThemeCssVarColor(targetDoc, target.defaultCssVar, target.themeFallbackCssVar);
+	const resolvedThemeColors = new Map<SeverityStyleTarget, string>();
+	const view = targetDoc.defaultView;
+	for (const { target, el } of probes) {
+		const computed = view ? view.getComputedStyle(el).color : getComputedStyle(el).color;
+		resolvedThemeColors.set(target, computed?.trim() ?? '');
+	}
+	for (const { el } of probes) {
+		el.remove();
+	}
+
+	const waveCssRules: string[] = [];
+	for (const target of SEVERITY_TARGETS) {
+		const resolvedWaveColor = customColors.get(target) || resolvedThemeColors.get(target) || '';
 		if (resolvedWaveColor) {
 			const waveUrl = createLintWaveUrl(resolvedWaveColor);
 			waveCssRules.push(

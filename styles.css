@@ -6,6 +6,7 @@ body {
 	--ocl-default-severity-info-color: var(--text-muted);
 }
 
+.offline-custom-linter-setting-hidden,
 .setting-item.offline-custom-linter-setting-hidden,
 .offline-custom-linter-form-container .setting-item.offline-custom-linter-setting-hidden,
 .offline-custom-linter-rule-edit-modal .offline-custom-linter-form-container .setting-item.offline-custom-linter-setting-hidden {
@@ -28,148 +29,7 @@ body {
 	line-height: var(--line-height-normal, 1.4);
 }
 
-.offline-custom-linter-filter-bar {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-bottom: 16px;
-	flex-wrap: wrap;
-}
-
-.offline-custom-linter-btn-note-rules {
-	margin-left: auto;
-}
-
-.offline-custom-linter-issue-list {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	max-height: 60vh;
-	overflow-y: auto;
-}
-
-.offline-custom-linter-issue-row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 8px 12px;
-	border: 1px solid var(--background-modifier-border);
-	border-radius: 6px;
-	background-color: var(--background-secondary);
-	cursor: pointer;
-	transition: background-color 0.15s ease-in-out;
-}
-
-.offline-custom-linter-issue-row:hover {
-	background-color: var(--background-secondary-alt);
-}
-
-.offline-custom-linter-issue-main {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	flex: 1;
-	min-width: 0;
-}
-
-.offline-custom-linter-issue-header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	flex-wrap: wrap;
-}
-
-.offline-custom-linter-issue-row.mod-error {
-	border-left: 4px solid var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
-}
-
-.offline-custom-linter-issue-row.mod-warning {
-	border-left: 4px solid var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
-}
-
-.offline-custom-linter-issue-row.mod-info {
-	border-left: 4px solid var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
-}
-
-.offline-custom-linter-issue-meta {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.offline-custom-linter-badge {
-	display: inline-block;
-	padding: 2px 6px;
-	border-radius: 4px;
-	font-size: var(--font-ui-smaller);
-	font-weight: 600;
-	line-height: 1.2;
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
-}
-
-.offline-custom-linter-badge.mod-error {
-	background-color: var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
-	color: var(--text-on-accent, #fff);
-}
-
-.offline-custom-linter-badge.mod-warning {
-	background-color: var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
-	color: var(--text-on-accent, #fff);
-}
-
-.offline-custom-linter-badge.mod-info {
-	background-color: var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
-	color: var(--text-on-accent, #fff);
-}
-
-.offline-custom-linter-pos {
-	display: inline-block;
-	min-width: 72px;
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	font-family: var(--font-monospace);
-}
-
-.offline-custom-linter-message {
-	font-weight: 500;
-	color: var(--text-normal);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.offline-custom-linter-snippet {
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-}
-
-.offline-custom-linter-matched {
-	color: var(--text-error);
-	border-bottom: 1px dashed var(--text-error);
-}
-
-.offline-custom-linter-expected {
-	color: var(--text-success);
-	font-weight: 600;
-}
-
-.offline-custom-linter-issue-actions {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex-shrink: 0;
-}
-
-.offline-custom-linter-issue-actions button {
-	padding: 4px 8px;
-	font-size: var(--font-ui-smaller);
-}
-
-.setting-item.is-disabled {
+.offline-custom-linter-settings .setting-item.is-disabled {
 	opacity: 0.5;
 }
 
@@ -648,45 +508,16 @@ button.offline-custom-linter-icon-btn,
 	height: 14px;
 }
 
-.offline-custom-linter-preset-container {
-	display: flex;
-	gap: 6px;
-	flex-wrap: wrap;
-	margin-top: 4px;
-	margin-bottom: 8px;
-}
-
-.offline-custom-linter-preset-btn {
-	padding: 2px 8px;
-	font-size: var(--font-ui-smaller);
-	border-radius: 4px;
-	background-color: var(--background-secondary-alt);
-	border: 1px solid var(--background-modifier-border);
-	cursor: pointer;
-}
-
-.offline-custom-linter-preset-btn:hover {
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent, #fff);
-}
-
-.theme-dark .cm-tooltip,
-.theme-light .cm-tooltip {
+.theme-dark .cm-tooltip.cm-tooltip-lint,
+.theme-light .cm-tooltip.cm-tooltip-lint {
 	overflow: hidden;
 	padding: 0;
+	margin: 0;
 	border-radius: 6px;
 	border: 1px solid var(--background-modifier-border);
 	background-color: var(--background-primary);
 	color: var(--text-normal);
 	box-shadow: var(--shadow-s);
-}
-
-.theme-dark .cm-tooltip-lint,
-.theme-light .cm-tooltip-lint {
-	padding: 0;
-	margin: 0;
-	background-color: var(--background-primary);
-	color: var(--text-normal);
 	list-style: none;
 }
 
@@ -700,11 +531,15 @@ button.offline-custom-linter-icon-btn,
 }
 
 .cm-tooltip-lint .cm-diagnostic.cm-diagnostic-error {
-	border-left: 4px solid var(--text-error);
+	border-left: 4px solid var(--ocl-severity-error-color, var(--ocl-default-severity-error-color));
 }
 
 .cm-tooltip-lint .cm-diagnostic.cm-diagnostic-warning {
-	border-left: 4px solid var(--text-warning);
+	border-left: 4px solid var(--ocl-severity-warning-color, var(--ocl-default-severity-warning-color));
+}
+
+.cm-tooltip-lint .cm-diagnostic.cm-diagnostic-info {
+	border-left: 4px solid var(--ocl-severity-info-color, var(--ocl-default-severity-info-color));
 }
 
 /* Proofreading Bar (Fixed at top or bottom) */
@@ -1584,6 +1419,11 @@ button.offline-custom-linter-icon-btn,
 	pointer-events: auto;
 }
 
+.offline-custom-linter-selection-tooltip.is-out-of-view {
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .offline-custom-linter-selection-tooltip-label {
 	padding: 0 4px;
 	color: var(--text-muted);
@@ -1622,6 +1462,7 @@ button.offline-custom-linter-icon-btn,
 
 /* Modal form input visibility across all themes */
 .offline-custom-linter-modal input[type="text"],
+.offline-custom-linter-modal input[type="number"],
 .offline-custom-linter-modal input[type="search"],
 .offline-custom-linter-modal textarea {
 	background-color: var(--background-modifier-form-field);
@@ -1646,6 +1487,7 @@ button.offline-custom-linter-icon-btn,
 }
 
 .offline-custom-linter-modal input[type="text"]:focus,
+.offline-custom-linter-modal input[type="number"]:focus,
 .offline-custom-linter-modal input[type="search"]:focus,
 .offline-custom-linter-modal textarea:focus,
 .offline-custom-linter-modal select:focus {
@@ -1664,6 +1506,10 @@ button.offline-custom-linter-icon-btn,
 }
 
 @media (width <=600px) {
+	.modal-container.offline-custom-linter-rule-file-modal-container {
+		align-items: flex-start;
+	}
+
 	.modal.offline-custom-linter-dialog-modal,
 	.is-mobile .modal.offline-custom-linter-dialog-modal {
 		max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 56px);
@@ -1673,6 +1519,12 @@ button.offline-custom-linter-icon-btn,
 		padding-right: 10px;
 		border-radius: var(--radius-l, 12px);
 		overflow: hidden;
+	}
+
+	.modal.offline-custom-linter-rule-file-dialog-modal,
+	.is-mobile .modal.offline-custom-linter-rule-file-dialog-modal {
+		align-self: flex-start;
+		margin-bottom: auto;
 	}
 
 	.modal.offline-custom-linter-dialog-modal .modal-content,
@@ -1850,6 +1702,19 @@ body.is-phone .offline-custom-linter-icon-btn svg {
 	width: 20px;
 	height: 20px;
 	margin: 0;
+}
+
+/* Top-align RuleFileModal on mobile so filtering does not shift tap targets vertically */
+body.is-mobile .modal-container.offline-custom-linter-rule-file-modal-container,
+body.is-phone .modal-container.offline-custom-linter-rule-file-modal-container {
+	align-items: flex-start;
+}
+
+body.is-mobile .modal.offline-custom-linter-rule-file-dialog-modal,
+body.is-phone .modal.offline-custom-linter-rule-file-dialog-modal {
+	align-self: flex-start;
+	margin-top: calc(env(safe-area-inset-top, 0px) + 20px);
+	margin-bottom: auto;
 }
 
 /* Rule Update Modal Styles */

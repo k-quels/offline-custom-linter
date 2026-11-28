@@ -4,6 +4,7 @@ import { EditorView, ViewUpdate } from '@codemirror/view';
 import { App, MarkdownView, Notice, TFile } from 'obsidian';
 import type OfflineCustomLinterPlugin from '../main';
 import {
+	buildLineStarts,
 	CancellationToken,
 	ConsistencyOccurrence,
 	scanText,
@@ -18,7 +19,14 @@ import {
 } from './incrementalScanner';
 import { LintIssue } from '../rules/types';
 import { t } from '../lang/helpers';
-import { getCurrentSectionAtOffset, getParallelSectionAtOffset } from './sectionHelper';
+import {
+	getCurrentSectionAtOffset,
+	getParallelSectionAtOffset,
+	getSectionRangeFromHeadings,
+	headingCacheToHeadingInfo,
+} from './sectionHelper';
+
+const MAX_DOCUMENT_STATES = 5;
 
 export class LinterExtensionManager {
 	private compartment = new Compartment();
@@ -26,9 +34,76 @@ export class LinterExtensionManager {
 	private currentScanToken?: CancellationToken;
 	private documentStates = new Map<string, DocumentLintState>();
 	private pendingChanges = new Map<EditorView, ChangeSet>();
+	private viewFileCache = new WeakMap<EditorView, TFile | null>();
 
 	constructor(plugin: OfflineCustomLinterPlugin) {
 		this.plugin = plugin;
+	}
+
+	private setDocumentState(fileKey: string, state: DocumentLintState): void {
+		this.documentStates.delete(fileKey);
+		this.documentStates.set(fileKey, state);
+		while (this.documentStates.size > MAX_DOCUMENT_STATES) {
+			const oldestKey = this.documentStates.keys().next().value;
+			if (oldestKey === undefined) break;
+			this.documentStates.delete(oldestKey);
+		}
+	}
+
+	public invalidateFileState(fileKey: string): void {
+		this.documentStates.delete(fileKey);
+	}
+
+	public clearPendingChanges(view: EditorView | undefined): void {
+		if (!view) return;
+		this.pendingChanges.delete(view);
+	}
+
+	/**
+	 * Attempts an instantaneous incremental scan for an edit just applied to the given EditorView.
+	 * Returns updated LintIssue[] if incremental state was valid and updated, or null to fall back to full scan.
+	 */
+	public tryIncrementalScanForEdit(
+		view: EditorView | undefined,
+		fileKey: string,
+		newDocText: string,
+		change: ChangeRange,
+		rules: ReturnType<OfflineCustomLinterPlugin['ruleManager']['getCompiledRules']>,
+		consistencyMatcher: ReturnType<OfflineCustomLinterPlugin['ruleManager']['getConsistencyMatcher']>,
+		options: { ignoreFrontmatter: boolean; startLine: number; startOffset: number },
+	): LintIssue[] | null {
+		const prevState = this.documentStates.get(fileKey);
+		const rulesRev = globalScanCache.getRulesRevision();
+		if (!prevState || prevState.rulesRev !== rulesRev) {
+			return null;
+		}
+		if ((prevState.startLine ?? 0) !== options.startLine) {
+			return null;
+		}
+		const expectedNewLen =
+			prevState.docText.length + (change.toB - change.fromB) - (change.toA - change.fromA);
+		if (expectedNewLen !== newDocText.length) {
+			return null;
+		}
+		if (change.fromA < Math.max(options.startOffset, prevState.startOffset ?? 0)) {
+			return null;
+		}
+
+		const nextState = incrementalScan(
+			prevState,
+			newDocText,
+			change,
+			rules,
+			consistencyMatcher,
+			rulesRev,
+			options,
+		);
+		this.setDocumentState(fileKey, nextState);
+		if (view) {
+			this.pendingChanges.delete(view);
+		}
+		globalScanCache.set(fileKey, newDocText, nextState.issues);
+		return nextState.issues;
 	}
 
 	/**
@@ -122,7 +197,20 @@ export class LinterExtensionManager {
 				foundFile = leaf.view.file;
 			}
 		});
-		return foundFile ?? this.plugin.app.workspace.getActiveFile();
+		const resolved = foundFile ?? this.plugin.app.workspace.getActiveFile();
+		this.viewFileCache.set(view, resolved);
+		return resolved;
+	}
+
+	private getCachedFileForView(view: EditorView): TFile | null {
+		if (this.viewFileCache.has(view)) {
+			return this.viewFileCache.get(view) ?? null;
+		}
+		return this.getFileForView(view);
+	}
+
+	public refreshViewFileCache(view: EditorView, file: TFile | null): void {
+		this.viewFileCache.set(view, file);
 	}
 
 	/**
@@ -224,7 +312,31 @@ export class LinterExtensionManager {
 			const bar = this.plugin.proofreadingManager?.getActiveBar(activeView);
 			const issues = bar ? bar.getIssues() : this.plugin.getLastScanIssues();
 
-			const clickedIssue = issues.find((i) => i.from <= pos && pos <= i.to);
+			// Issues are sorted by `from` ascending; binary search for the issue containing `pos`
+			let clickedIssue: LintIssue | undefined;
+			let lo = 0;
+			let hi = issues.length - 1;
+			let startIdx = issues.length;
+			while (lo <= hi) {
+				const mid = (lo + hi) >> 1;
+				const candidate = issues[mid];
+				if (candidate && candidate.from <= pos) {
+					startIdx = mid;
+					lo = mid + 1;
+				} else {
+					hi = mid - 1;
+				}
+			}
+			if (startIdx < issues.length) {
+				for (let k = startIdx; k >= 0; k--) {
+					const candidate = issues[k]!;
+					if (candidate.from <= pos && pos <= candidate.to) {
+						clickedIssue = candidate;
+						break;
+					}
+					if (pos - candidate.from > 1000) break;
+				}
+			}
 			if (!clickedIssue) return false;
 
 			// Guard against stale issue offsets after recent edits
@@ -496,7 +608,8 @@ export class LinterExtensionManager {
 					prevState &&
 					prevState.rulesRev === rulesRev &&
 					currentChangeSet &&
-					!currentChangeSet.empty
+					!currentChangeSet.empty &&
+					prevState.docText.length === currentChangeSet.length
 				) {
 					let minFromA = Infinity, maxToA = -Infinity;
 					let minFromB = Infinity, maxToB = -Infinity;
@@ -530,7 +643,7 @@ export class LinterExtensionManager {
 							rulesRev,
 							{ ignoreFrontmatter, startLine, startOffset },
 						);
-						this.documentStates.set(fileKey, nextState);
+						this.setDocumentState(fileKey, nextState);
 						globalScanCache.set(fileKey, docText, nextState.issues);
 						this.plugin.setLastScanIssues(nextState.issues);
 						return this.issuesToDiagnostics(nextState.issues, view);
@@ -577,7 +690,9 @@ export class LinterExtensionManager {
 
 				try {
 					const collectedOccurrences: ConsistencyOccurrence[] = [];
+					const lineStarts = buildLineStarts(docText);
 					const issues = await scanTextAsync(docText, rules, {
+						lineStarts,
 						consistencyMatcher,
 						cancellationToken: token,
 						collectedOccurrences,
@@ -614,10 +729,11 @@ export class LinterExtensionManager {
 						rulesRev,
 						issues,
 						consistencyMatcher,
-						collectedOccurrences.length > 0 ? collectedOccurrences : undefined,
-						{ ignoreFrontmatter, startLine, startOffset },
+						// Always pass collectedOccurrences (even when empty) when scanAsync populated it
+						docText.length >= 30000 ? collectedOccurrences : undefined,
+						{ ignoreFrontmatter, startLine, startOffset, lineStarts },
 					);
-					this.documentStates.set(fileKey, initialState);
+					this.setDocumentState(fileKey, initialState);
 					globalScanCache.set(fileKey, docText, issues);
 					this.plugin.setLastScanIssues(issues);
 					return this.issuesToDiagnostics(issues, view);
@@ -635,7 +751,7 @@ export class LinterExtensionManager {
 			{
 				delay: debounce,
 				needsRefresh: (update: ViewUpdate) => {
-					const activeFile = this.getFileForView(update.view);
+					const activeFile = this.getCachedFileForView(update.view);
 					const fileKey = activeFile?.path ?? 'active-doc';
 					const effectiveLive =
 						this.plugin.ruleManager.getEffectiveLiveLintingForFile(activeFile);
@@ -662,11 +778,20 @@ export class LinterExtensionManager {
 							return false;
 						}
 						const head = update.state.selection.main.head;
-						const docText = update.state.doc.toString();
-						const range =
-							effectiveScope === 'section'
-								? getCurrentSectionAtOffset(docText, head)
-								: getParallelSectionAtOffset(docText, head);
+						const fileCache = activeFile
+							? this.plugin.app.metadataCache.getFileCache(activeFile)
+							: null;
+						const mode = effectiveScope === 'section' ? 'current' : 'parallel';
+						const range = fileCache
+							? getSectionRangeFromHeadings(
+								headingCacheToHeadingInfo(fileCache.headings ?? []),
+								update.state.doc.length,
+								head,
+								mode,
+							)
+							: mode === 'current'
+								? getCurrentSectionAtOffset(update.state.doc.toString(), head)
+								: getParallelSectionAtOffset(update.state.doc.toString(), head);
 						const prev = this.lastSectionRangeMap.get(update.view);
 						return (
 							!prev ||
@@ -764,12 +889,17 @@ export class LinterExtensionManager {
 	}
 
 	/**
-	 * Immediately sets diagnostics on all open Markdown editor views in the workspace.
+	 * Immediately sets diagnostics on open Markdown editor views matching the active file
+	 * (or all views when clearing with empty issues).
 	 */
 	public setAllViewDiagnostics(issues?: LintIssue[]): void {
 		const targetIssues = issues ?? this.plugin.getLastScanIssues();
+		const activeFile = this.plugin.app.workspace.getActiveFile();
 		this.plugin.app.workspace.iterateAllLeaves((leaf) => {
 			if (leaf.view instanceof MarkdownView && leaf.view.editor) {
+				if (targetIssues.length > 0 && activeFile && leaf.view.file?.path !== activeFile.path) {
+					return;
+				}
 				const editor = leaf.view.editor as unknown as { cm?: EditorView };
 				if (editor.cm) {
 					this.setViewDiagnostics(editor.cm, targetIssues);

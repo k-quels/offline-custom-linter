@@ -219,7 +219,11 @@ export class RuleFileModal extends Modal {
 	}
 
 	onOpen(): void {
-		this.modalEl.addClass('offline-custom-linter-dialog-modal');
+		this.containerEl.addClass('offline-custom-linter-rule-file-modal-container');
+		this.modalEl.addClass(
+			'offline-custom-linter-dialog-modal',
+			'offline-custom-linter-rule-file-dialog-modal',
+		);
 		this.contentEl.addEventListener('scroll', () => {
 			if (this.renderedCount >= this.filteredEntries.length) return;
 			const { scrollTop, clientHeight, scrollHeight } = this.contentEl;
@@ -609,7 +613,7 @@ export class RuleFileModal extends Modal {
 					).open();
 				} catch (err: unknown) {
 					const errMsg = err instanceof Error ? err.message : String(err);
-					new Notice(`Failed to read file: ${errMsg}`);
+					new Notice(t('NOTICE_READ_FILE_FAILED', { error: errMsg }));
 				}
 			})();
 		});

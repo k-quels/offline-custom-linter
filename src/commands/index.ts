@@ -37,36 +37,23 @@ export function registerCommands(plugin: OfflineCustomLinterPlugin): void {
 	plugin.addCommand({
 		id: 'check-current-section',
 		name: t('COMMAND_CHECK_CURRENT_SECTION'),
-		editorCallback: (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
+		editorCallback: async (editor: Editor, ctx: MarkdownView | MarkdownFileInfo) => {
 			const text = editor.getValue();
 			const cursor = editor.getCursor();
 			const cursorOffset = editor.posToOffset(cursor);
 			const section = getSectionAtOffset(text, cursorOffset);
 			const sectionText = text.slice(section.from, section.to);
 
-			const activeFile = plugin.app?.workspace?.getActiveFile?.();
-			const effective = plugin.ruleManager.getEffectiveRulesForFile
-				? plugin.ruleManager.getEffectiveRulesForFile(activeFile)
-				: {
-					rules: plugin.ruleManager.getCompiledRules(),
-					consistencyMatcher: plugin.ruleManager.getConsistencyMatcher(),
-				};
-			const startLine =
-				activeFile && plugin.ruleManager.getNoteStartLine
-					? plugin.ruleManager.getNoteStartLine(activeFile)
-					: 0;
-			const startOffset = startLine > 1 ? getLineStartOffset(text, startLine) : 0;
-			const issues = scanText(sectionText, effective.rules, {
+			const scanCtx = resolveScanContext(plugin, text);
+			const issues = await runScanWithProgress(sectionText, scanCtx.effective.rules, {
 				baseOffset: section.from,
-				consistencyMatcher: effective.consistencyMatcher,
-				ignoreFrontmatter: plugin.settings.ignoreFrontmatter ?? true,
-				startOffset,
+				consistencyMatcher: scanCtx.effective.consistencyMatcher,
+				ignoreFrontmatter: scanCtx.ignoreFrontmatter,
+				startOffset: scanCtx.startOffset,
 			});
-			for (const issue of issues) {
-				const pos = editor.offsetToPos(issue.from);
-				issue.line = pos.line + 1;
-				issue.col = pos.ch + 1;
-			}
+			if (issues === null) return;
+
+			applySectionLineOffsets(editor, section.from, issues);
 			plugin.setLastScanIssues(issues);
 
 			if (issues.length === 0) {
@@ -143,110 +130,71 @@ export function registerCommands(plugin: OfflineCustomLinterPlugin): void {
 	});
 }
 
-/**
- * Retrieves cached issues if the document is unchanged, or scans and caches them respecting scope.
- */
-async function getOrScanIssues(
-	editor: Editor,
+function getEffectiveRulesSafe(
 	plugin: OfflineCustomLinterPlugin,
-	forceEntire = false,
-): Promise<LintIssue[]> {
-	const text = editor.getValue();
-	const activeFile = plugin.app?.workspace?.getActiveFile?.();
+	activeFile: ReturnType<OfflineCustomLinterPlugin['app']['workspace']['getActiveFile']>,
+) {
+	if (typeof plugin.ruleManager.getEffectiveRulesForFile === 'function') {
+		return plugin.ruleManager.getEffectiveRulesForFile(activeFile);
+	}
+	return {
+		rules: plugin.ruleManager.getCompiledRules(),
+		consistencyMatcher: plugin.ruleManager.getConsistencyMatcher(),
+	};
+}
+
+function getEffectiveScopeSafe(
+	plugin: OfflineCustomLinterPlugin,
+	activeFile: ReturnType<OfflineCustomLinterPlugin['app']['workspace']['getActiveFile']>,
+) {
+	if (typeof plugin.ruleManager.getEffectiveScopeForFile === 'function') {
+		return plugin.ruleManager.getEffectiveScopeForFile(activeFile).scope;
+	}
+	return plugin.settings.liveLintScope ?? 'entire';
+}
+
+function getNoteStartLineSafe(
+	plugin: OfflineCustomLinterPlugin,
+	activeFile: ReturnType<OfflineCustomLinterPlugin['app']['workspace']['getActiveFile']>,
+): number {
+	if (activeFile && typeof plugin.ruleManager.getNoteStartLine === 'function') {
+		return plugin.ruleManager.getNoteStartLine(activeFile);
+	}
+	return 0;
+}
+
+function resolveScanContext(plugin: OfflineCustomLinterPlugin, text: string) {
+	const activeFile = plugin.app?.workspace?.getActiveFile?.() ?? null;
 	const fileKey = activeFile?.path ?? 'active-doc';
-	const effectiveScope = forceEntire
-		? 'entire'
-		: (plugin.ruleManager.getEffectiveScopeForFile
-			? plugin.ruleManager.getEffectiveScopeForFile(activeFile).scope
-			: (plugin.settings.liveLintScope ?? 'entire'));
-
 	const ignoreFrontmatter = plugin.settings.ignoreFrontmatter ?? true;
-	const startLine =
-		activeFile && plugin.ruleManager.getNoteStartLine
-			? plugin.ruleManager.getNoteStartLine(activeFile)
-			: 0;
+	const startLine = getNoteStartLineSafe(plugin, activeFile);
 	const startOffset = startLine > 1 ? getLineStartOffset(text, startLine) : 0;
+	const effective = getEffectiveRulesSafe(plugin, activeFile);
+	return { activeFile, fileKey, ignoreFrontmatter, startLine, startOffset, effective };
+}
 
-	// 1. Scoped scanning (section or parallel-section)
-	if (effectiveScope !== 'entire') {
-		const cursorOffset = editor.posToOffset(editor.getCursor());
-		const range =
-			effectiveScope === 'section'
-				? getCurrentSectionAtOffset(text, cursorOffset)
-				: getParallelSectionAtOffset(text, cursorOffset);
-		const sectionText = text.slice(range.from, range.to);
-		const cacheKey = `${fileKey}:${effectiveScope}:${range.from}-${range.to}`;
-
-		const cached = globalScanCache.get(cacheKey, sectionText);
-		if (cached !== null) {
-			plugin.setLastScanIssues(cached);
-			return cached;
-		}
-
-		const effective = plugin.ruleManager.getEffectiveRulesForFile
-			? plugin.ruleManager.getEffectiveRulesForFile(activeFile)
-			: {
-				rules: plugin.ruleManager.getCompiledRules(),
-				consistencyMatcher: plugin.ruleManager.getConsistencyMatcher(),
-			};
-		let issues: LintIssue[];
-		if (sectionText.length < 30000) {
-			issues = scanText(sectionText, effective.rules, {
-				baseOffset: range.from,
-				consistencyMatcher: effective.consistencyMatcher,
-				ignoreFrontmatter,
-				startOffset,
-			});
-		} else {
-			const res = await scanTextAsync(sectionText, effective.rules, {
-				baseOffset: range.from,
-				consistencyMatcher: effective.consistencyMatcher,
-				ignoreFrontmatter,
-				startOffset,
-			});
-			issues = res ?? [];
-		}
-
-		for (const issue of issues) {
-			const pos = editor.offsetToPos(issue.from);
-			issue.line = pos.line + 1;
-			issue.col = pos.ch + 1;
-		}
-
-		globalScanCache.set(cacheKey, sectionText, issues);
-		plugin.setLastScanIssues(issues);
-		return issues;
+function applySectionLineOffsets(editor: Editor, sectionFrom: number, issues: LintIssue[]): void {
+	if (issues.length === 0) return;
+	const basePos = editor.offsetToPos(sectionFrom);
+	for (const issue of issues) {
+		const relLine = issue.line;
+		issue.line = basePos.line + relLine;
+		issue.col = relLine === 1 && basePos.ch > 0 ? basePos.ch + issue.col + 1 : issue.col + 1;
 	}
+}
 
-	// 2. Entire document scanning
-	const cached = globalScanCache.get(fileKey, text);
-	if (cached !== null) {
-		plugin.setLastScanIssues(cached);
-		return cached;
-	}
-
-	const effective = plugin.ruleManager.getEffectiveRulesForFile
-		? plugin.ruleManager.getEffectiveRulesForFile(activeFile)
-		: {
-			rules: plugin.ruleManager.getCompiledRules(),
-			consistencyMatcher: plugin.ruleManager.getConsistencyMatcher(),
-		};
+async function runScanWithProgress(
+	text: string,
+	rules: ReturnType<OfflineCustomLinterPlugin['ruleManager']['getCompiledRules']>,
+	options: Parameters<typeof scanTextAsync>[2],
+): Promise<LintIssue[] | null> {
 	if (text.length < 30000) {
-		const issues = scanText(text, effective.rules, {
-			consistencyMatcher: effective.consistencyMatcher,
-			ignoreFrontmatter,
-			startLine,
-			startOffset,
-		});
-		globalScanCache.set(fileKey, text, issues);
-		plugin.setLastScanIssues(issues);
-		return issues;
+		return scanText(text, rules, options);
 	}
 
-	// For massive text (>30k chars), scan asynchronously with cancellation notice if taking >1000ms
 	const token = new CancellationToken();
 	const noticeRef: { current: Notice | null } = { current: null };
-	let noticeTimer: number | null = window.setTimeout(() => {
+	const noticeTimer = window.setTimeout(() => {
 		if (token.isCancelled) return;
 		const frag = createFragment();
 		const container = frag.createDiv({ cls: 'offline-custom-linter-notice-scanning' });
@@ -268,35 +216,92 @@ async function getOrScanIssues(
 	}, 1000);
 
 	try {
-		const issues = await scanTextAsync(text, effective.rules, {
-			consistencyMatcher: effective.consistencyMatcher,
+		return await scanTextAsync(text, rules, {
+			...options,
 			cancellationToken: token,
+		});
+	} catch (e) {
+		console.error('[OfflineCustomLinter] Scan error:', e);
+		return [];
+	} finally {
+		window.clearTimeout(noticeTimer);
+		noticeRef.current?.hide();
+		noticeRef.current = null;
+	}
+}
+
+/**
+ * Retrieves cached issues if the document is unchanged, or scans and caches them respecting scope.
+ */
+async function getOrScanIssues(
+	editor: Editor,
+	plugin: OfflineCustomLinterPlugin,
+	forceEntire = false,
+): Promise<LintIssue[]> {
+	const text = editor.getValue();
+	const activeFile = plugin.app?.workspace?.getActiveFile?.() ?? null;
+	const fileKey = activeFile?.path ?? 'active-doc';
+	const effectiveScope = forceEntire
+		? 'entire'
+		: getEffectiveScopeSafe(plugin, activeFile);
+
+	const ignoreFrontmatter = plugin.settings.ignoreFrontmatter ?? true;
+	const startLine = getNoteStartLineSafe(plugin, activeFile);
+	const startOffset = startLine > 1 ? getLineStartOffset(text, startLine) : 0;
+
+	// 1. Scoped scanning (section or parallel-section)
+	if (effectiveScope !== 'entire') {
+		const cursorOffset = editor.posToOffset(editor.getCursor());
+		const range =
+			effectiveScope === 'section'
+				? getCurrentSectionAtOffset(text, cursorOffset)
+				: getParallelSectionAtOffset(text, cursorOffset);
+		const sectionText = text.slice(range.from, range.to);
+		const cacheKey = `${fileKey}:${effectiveScope}:${range.from}-${range.to}`;
+
+		const cached = globalScanCache.get(cacheKey, sectionText);
+		if (cached !== null) {
+			plugin.setLastScanIssues(cached);
+			return cached;
+		}
+
+		const effective = getEffectiveRulesSafe(plugin, activeFile);
+		const issues = await runScanWithProgress(sectionText, effective.rules, {
+			baseOffset: range.from,
+			consistencyMatcher: effective.consistencyMatcher,
 			ignoreFrontmatter,
-			startLine,
 			startOffset,
 		});
-		if (noticeTimer !== null) {
-			window.clearTimeout(noticeTimer);
-			noticeTimer = null;
+		if (issues === null) {
+			return [];
 		}
-		noticeRef.current?.hide();
-		noticeRef.current = null;
-		if (issues !== null) {
-			globalScanCache.set(fileKey, text, issues);
-			plugin.setLastScanIssues(issues);
-			return issues;
-		}
-		return [];
-	} catch (e) {
-		if (noticeTimer !== null) {
-			window.clearTimeout(noticeTimer);
-			noticeTimer = null;
-		}
-		noticeRef.current?.hide();
-		noticeRef.current = null;
-		console.error('[OfflineCustomLinter] Entire scan error:', e);
-		return [];
+
+		applySectionLineOffsets(editor, range.from, issues);
+		globalScanCache.set(cacheKey, sectionText, issues);
+		plugin.setLastScanIssues(issues);
+		return issues;
 	}
+
+	// 2. Entire document scanning
+	const cached = globalScanCache.get(fileKey, text);
+	if (cached !== null) {
+		plugin.setLastScanIssues(cached);
+		return cached;
+	}
+
+	const effective = getEffectiveRulesSafe(plugin, activeFile);
+	const issues = await runScanWithProgress(text, effective.rules, {
+		consistencyMatcher: effective.consistencyMatcher,
+		ignoreFrontmatter,
+		startLine,
+		startOffset,
+	});
+	if (issues !== null) {
+		globalScanCache.set(fileKey, text, issues);
+		plugin.setLastScanIssues(issues);
+		return issues;
+	}
+	return [];
 }
 
 async function jumpToIssue(

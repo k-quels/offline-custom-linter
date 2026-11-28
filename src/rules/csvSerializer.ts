@@ -147,7 +147,7 @@ export function parseDelimitedRows(text: string, delimiter: DelimiterType): { ro
 				continue;
 			}
 		} else {
-			if (char === '"') {
+			if (char === '"' && currentCell.length === 0) {
 				insideQuotes = true;
 				i++;
 				continue;
@@ -156,20 +156,10 @@ export function parseDelimitedRows(text: string, delimiter: DelimiterType): { ro
 				currentCell = '';
 				i++;
 				continue;
-			} else if (char === '\r') {
-				if (i + 1 < len && text[i + 1] === '\n') {
+			} else if (char === '\r' || char === '\n') {
+				if (char === '\r' && i + 1 < len && text[i + 1] === '\n') {
 					i++;
 				}
-				currentRow.push(currentCell);
-				currentCell = '';
-				rows.push(currentRow);
-				lineNumbers.push(rowStartLine);
-				currentRow = [];
-				currentLineNumber++;
-				rowStartLine = currentLineNumber;
-				i++;
-				continue;
-			} else if (char === '\n') {
 				currentRow.push(currentCell);
 				currentCell = '';
 				rows.push(currentRow);
@@ -187,12 +177,7 @@ export function parseDelimitedRows(text: string, delimiter: DelimiterType): { ro
 		}
 	}
 
-	if (insideQuotes) {
-		// Unterminated quote
-		currentRow.push(currentCell);
-		rows.push(currentRow);
-		lineNumbers.push(rowStartLine);
-	} else if (currentCell.length > 0 || currentRow.length > 0) {
+	if (insideQuotes || currentCell.length > 0 || currentRow.length > 0) {
 		currentRow.push(currentCell);
 		rows.push(currentRow);
 		lineNumbers.push(rowStartLine);
@@ -205,7 +190,8 @@ export function parseDelimitedRows(text: string, delimiter: DelimiterType): { ro
  * Detects delimiter (tab or comma) based on the first line or contents.
  */
 export function detectDelimiter(text: string): DelimiterType {
-	const firstLine = text.split(/\r?\n/)[0] ?? '';
+	const nlIdx = text.indexOf('\n');
+	const firstLine = nlIdx === -1 ? text : text.slice(0, nlIdx);
 	const tabCount = (firstLine.match(/\t/g) || []).length;
 	const commaCount = (firstLine.match(/,/g) || []).length;
 	return tabCount > commaCount ? '\t' : ',';

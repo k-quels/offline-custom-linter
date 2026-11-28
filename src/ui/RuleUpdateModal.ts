@@ -136,7 +136,7 @@ export class RuleUpdateModal extends Modal {
 				cls: 'offline-custom-linter-diff-unchanged-list',
 			});
 			for (const u of this.diffResult.unchanged) {
-				const isOff = u.localRule.disabled ? ' [OFF]' : '';
+				const isOff = u.localRule.disabled ? t('RULE_DIFF_DISABLED_BADGE') : '';
 				listEl.createEl('li', {
 					text: `${u.localRule.id}: ${u.localRule.message}${isOff}`,
 				});
@@ -155,7 +155,9 @@ export class RuleUpdateModal extends Modal {
 					.setCta()
 					.onClick(() => {
 						btn.setDisabled(true);
-						void this.applyUpdate();
+						void this.applyUpdate().catch(() => {
+							btn.setDisabled(false);
+						});
 					}),
 			)
 			.addButton((btn) =>
@@ -168,14 +170,16 @@ export class RuleUpdateModal extends Modal {
 							t('RULE_UPDATE_CONFIRM_OVERWRITE'),
 							() => {
 								btn.setDisabled(true);
-								void this.overwriteCompletely();
+								void this.overwriteCompletely().catch(() => {
+									btn.setDisabled(false);
+								});
 							},
 							t('RULE_UPDATE_BUTTON_OVERWRITE'),
 						).open();
 					}),
 			)
 			.addButton((btn) =>
-				btn.setButtonText(t('BUTTON_CANCEL_SCAN')).onClick(() => {
+				btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
 					this.close();
 				}),
 			);

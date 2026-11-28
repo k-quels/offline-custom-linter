@@ -15,9 +15,9 @@ export function t(str: keyof typeof en, params?: Record<string, string | number>
 	let text = currentLocale[str] || en[str] || str;
 
 	if (params) {
-		for (const [key, value] of Object.entries(params)) {
-			text = text.replace(new RegExp(`\\{${key}\\}`, 'g'), String(value));
-		}
+		text = text.replace(/\{(\w+)\}/g, (match, key: string) =>
+			Object.prototype.hasOwnProperty.call(params, key) ? String(params[key]) : match,
+		);
 	}
 
 	return text;

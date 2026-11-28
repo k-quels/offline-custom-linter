@@ -106,7 +106,8 @@ export class RuleManager {
 	private installedFiles: Map<string, InstalledRuleFileInfo> = new Map();
 	private loadedRuleFiles: Map<string, LoadedRuleFileData> = new Map();
 	private listeners: Set<(rules: CompiledRule[]) => void> = new Set();
-	private eventRefs: EventRef[] = [];
+	private vaultEventRefs: EventRef[] = [];
+	private metadataEventRefs: EventRef[] = [];
 	private noteFrontmatterOverrides: Map<
 		string,
 		{
@@ -117,7 +118,14 @@ export class RuleManager {
 			startLine?: number;
 		}
 	> = new Map();
+	private lastKnownFrontmatterSnapshots: Map<string, string> = new Map();
+	private effectiveRulesCache: Map<
+		string,
+		{ rulesRev: number; fmKey: string; rules: CompiledRule[]; consistencyMatcher: ConsistencyMatcher }
+	> = new Map();
 	private loadRulesPromise: Promise<CompiledRule[]> | null = null;
+	private pendingReload = false;
+	private reloadDebounceTimer: number | null = null;
 
 	constructor(
 		app: App,
@@ -139,23 +147,34 @@ export class RuleManager {
 	/**
 	 * Initializes the rule manager and registers vault watchers for automatic reloading.
 	 */
-	async init(): Promise<void> {
-		await this.ensureRulesFolder();
-		await this.loadRules();
+	async init(options?: { deferLoad?: boolean }): Promise<void> {
 		this.registerVaultWatchers();
+		if (!options?.deferLoad) {
+			await this.ensureRulesFolder();
+			await this.loadRules();
+		}
 	}
 
 	/**
 	 * Cleans up vault event watchers when plugin unloads.
 	 */
 	destroy(): void {
-		for (const ref of this.eventRefs) {
+		if (this.reloadDebounceTimer !== null) {
+			window.clearTimeout(this.reloadDebounceTimer);
+			this.reloadDebounceTimer = null;
+		}
+		for (const ref of this.vaultEventRefs) {
 			this.app.vault.offref(ref);
+		}
+		for (const ref of this.metadataEventRefs) {
 			this.app.metadataCache.offref(ref);
 		}
-		this.eventRefs = [];
+		this.vaultEventRefs = [];
+		this.metadataEventRefs = [];
 		this.listeners.clear();
 		this.noteFrontmatterOverrides.clear();
+		this.lastKnownFrontmatterSnapshots.clear();
+		this.effectiveRulesCache.clear();
 	}
 
 	/**
@@ -271,15 +290,68 @@ export class RuleManager {
 
 	/**
 	 * Scans the rules folder and compiles all active rules.
+	 * Coalesces concurrent reloads without dropping changes that arrive mid-flight.
 	 */
 	async loadRules(): Promise<CompiledRule[]> {
+		if (this.reloadDebounceTimer !== null) {
+			window.clearTimeout(this.reloadDebounceTimer);
+			this.reloadDebounceTimer = null;
+		}
 		if (this.loadRulesPromise) {
+			this.pendingReload = true;
 			return this.loadRulesPromise;
 		}
-		this.loadRulesPromise = this.internalLoadRules().finally(() => {
+		const run = async (): Promise<CompiledRule[]> => {
+			let result = await this.internalLoadRules();
+			while (this.pendingReload) {
+				this.pendingReload = false;
+				result = await this.internalLoadRules();
+			}
+			return result;
+		};
+		this.loadRulesPromise = run().finally(() => {
 			this.loadRulesPromise = null;
 		});
 		return this.loadRulesPromise;
+	}
+
+	private scheduleReload(): void {
+		if (this.reloadDebounceTimer !== null) {
+			window.clearTimeout(this.reloadDebounceTimer);
+		}
+		this.reloadDebounceTimer = window.setTimeout(() => {
+			this.reloadDebounceTimer = null;
+			void this.loadRules();
+		}, 50);
+	}
+
+	private collectRuleFilesInFolder(folderPath: string): TFile[] {
+		const isRuleExt = (name: string): boolean => name.endsWith('.json') || name.endsWith('.md');
+		const isRoot = !folderPath || folderPath === '.' || folderPath === '/';
+		if (!isRoot && typeof this.app.vault.getAbstractFileByPath === 'function') {
+			const folder = this.app.vault.getAbstractFileByPath(folderPath);
+			if (folder && 'children' in folder && Array.isArray((folder as { children?: unknown[] }).children)) {
+				const collected: TFile[] = [];
+				const stack: TAbstractFile[] = [...(folder as { children: TAbstractFile[] }).children];
+				while (stack.length > 0) {
+					const item = stack.pop();
+					if (!item) continue;
+					if (item instanceof TFile) {
+						if (isRuleExt(item.name)) {
+							collected.push(item);
+						}
+					} else if ('children' in item && Array.isArray((item as { children?: unknown[] }).children)) {
+						for (const child of (item as { children: TAbstractFile[] }).children) {
+							stack.push(child);
+						}
+					}
+				}
+				return collected;
+			}
+		}
+
+		const prefix = isRoot ? '' : `${folderPath}/`;
+		return this.app.vault.getFiles().filter((file) => file.path.startsWith(prefix) && isRuleExt(file.name));
 	}
 
 	private async internalLoadRules(): Promise<CompiledRule[]> {
@@ -289,38 +361,44 @@ export class RuleManager {
 
 		this.installedFiles.clear();
 		this.loadedRuleFiles.clear();
+		this.effectiveRulesCache.clear();
 
 		const compiled: CompiledRule[] = [];
 		const consistencyRules: Array<{ rule: ConsistencyRule; sourceFileName?: string }> = [];
 
-		const allFiles = this.app.vault.getFiles();
-		const prefix = folderPath ? `${folderPath}/` : '';
+		const ruleFiles = this.collectRuleFilesInFolder(folderPath).sort(
+			(a, b) =>
+				a.name.localeCompare(b.name, undefined, {
+					numeric: true,
+					sensitivity: 'base',
+				}) ||
+				a.path.localeCompare(b.path, undefined, {
+					numeric: true,
+					sensitivity: 'base',
+				}),
+		);
 
-		const ruleFiles = allFiles
-			.filter((file) => {
-				const isJson = file.name.endsWith('.json');
-				const isMd = file.name.endsWith('.md');
-				return file.path.startsWith(prefix) && (isJson || isMd);
-			})
-			.sort(
-				(a, b) =>
-					a.name.localeCompare(b.name, undefined, {
-						numeric: true,
-						sensitivity: 'base',
-					}) ||
-					a.path.localeCompare(b.path, undefined, {
-						numeric: true,
-						sensitivity: 'base',
-					}),
-			);
+		const readResults = await Promise.all(
+			ruleFiles.map(async (file) => {
+				try {
+					const content = await this.app.vault.read(file);
+					return { file, content, error: null as unknown };
+				} catch (error) {
+					return { file, content: null, error };
+				}
+			}),
+		);
 
-		for (const file of ruleFiles) {
+		for (const { file, content, error: readError } of readResults) {
 			const isMd = file.name.endsWith('.md');
-
 			const isEnabled = !disabledSet.has(file.path) && !disabledSet.has(file.name);
 
 			try {
-				const content = await this.app.vault.read(file);
+				if (readError !== null || content === null) {
+					throw readError instanceof Error
+						? readError
+						: new Error(typeof readError === 'string' ? readError : 'Failed to read rule file');
+				}
 				const parsed = parseRuleFileContent(content, isMd);
 
 				const fileInfo: InstalledRuleFileInfo = {
@@ -374,6 +452,30 @@ export class RuleManager {
 	}
 
 	/**
+	 * Rebuilds cached global compiled rules and consistency matcher from in-memory loaded files.
+	 */
+	private rebuildGlobalCaches(): void {
+		const settings = this.getSettings();
+		const compiled: CompiledRule[] = [];
+		const consistencyRules: Array<{ rule: ConsistencyRule; sourceFileName?: string }> = [];
+		for (const data of this.loadedRuleFiles.values()) {
+			if (data.fileInfo.enabled) {
+				compiled.push(...data.compiledRules);
+				consistencyRules.push(...data.consistencyRules);
+			}
+		}
+		this.cachedCompiledRules = compiled;
+		this.cachedConsistencyMatcher = new ConsistencyMatcher(consistencyRules, {
+			bracketMode: settings.consistencyBracketMode,
+			bracketPairs: settings.bracketPairs,
+			kanjiBoundaryGuard: settings.consistencyKanjiBoundary,
+		});
+		this.effectiveRulesCache.clear();
+		globalScanCache.bumpRulesRevision();
+		this.notifyListeners();
+	}
+
+	/**
 	 * Rebuilds the cached consistency matcher with current bracket settings without re-reading rule files from disk.
 	 */
 	refreshConsistencyMatcher(): void {
@@ -389,6 +491,7 @@ export class RuleManager {
 			bracketPairs: settings.bracketPairs,
 			kanjiBoundaryGuard: settings.consistencyKanjiBoundary,
 		});
+		this.effectiveRulesCache.clear();
 		globalScanCache.bumpRulesRevision();
 		this.notifyListeners();
 	}
@@ -497,17 +600,59 @@ export class RuleManager {
 
 	/**
 	 * Computes compiled rules and consistency matcher active for the given note file.
+	 * Uses the global cached matcher with zero allocation when no note/folder overrides apply,
+	 * and caches per-file matchers by rules revision otherwise.
 	 */
 	getEffectiveRulesForFile(noteFile: TFile | null): {
 		rules: CompiledRule[];
 		consistencyMatcher: ConsistencyMatcher;
 	} {
+		const settings = this.getSettings();
+		const hasFolderOverrides =
+			noteFile !== null &&
+			Array.isArray(settings.folderRuleSettings) &&
+			settings.folderRuleSettings.length > 0;
+
+		if (!noteFile) {
+			return {
+				rules: this.cachedCompiledRules,
+				consistencyMatcher: this.cachedConsistencyMatcher,
+			};
+		}
+
+		const fm = this.getNoteFrontmatter(noteFile);
+		const hasNoteOverrides =
+			fm.rules !== undefined || (fm.disabledRules !== undefined && fm.disabledRules.length > 0);
+
+		if (!hasNoteOverrides && !hasFolderOverrides) {
+			return {
+				rules: this.cachedCompiledRules,
+				consistencyMatcher: this.cachedConsistencyMatcher,
+			};
+		}
+
+		const currentRev = globalScanCache.getRulesRevision();
+		const fmKey = hasNoteOverrides ? JSON.stringify([fm.rules ?? null, fm.disabledRules ?? null]) : '';
+		const cached = this.effectiveRulesCache.get(noteFile.path);
+		if (cached && cached.rulesRev === currentRev && cached.fmKey === fmKey) {
+			return {
+				rules: cached.rules,
+				consistencyMatcher: cached.consistencyMatcher,
+			};
+		}
+
 		const compiled: CompiledRule[] = [];
 		const consistencyRules: Array<{ rule: ConsistencyRule; sourceFileName?: string }> = [];
-		const disabledRuleIds = noteFile ? this.getNoteDisabledRuleIds(noteFile) : null;
+		const disabledRuleIds = fm.disabledRules && fm.disabledRules.length > 0
+			? new Set(fm.disabledRules)
+			: null;
 
+		let matchesGlobal = !disabledRuleIds || disabledRuleIds.size === 0;
 		for (const data of this.loadedRuleFiles.values()) {
 			const activeState = this.isRuleFileActiveForFile(data.fileInfo, noteFile);
+			if (activeState.enabled !== data.fileInfo.enabled) {
+				matchesGlobal = false;
+			}
 			if (activeState.enabled) {
 				if (disabledRuleIds && disabledRuleIds.size > 0) {
 					for (const cr of data.compiledRules) {
@@ -527,15 +672,34 @@ export class RuleManager {
 			}
 		}
 
-		const settings = this.getSettings();
-		return {
-			rules: compiled,
-			consistencyMatcher: new ConsistencyMatcher(consistencyRules, {
-				bracketMode: settings.consistencyBracketMode,
-				bracketPairs: settings.bracketPairs,
-				kanjiBoundaryGuard: settings.consistencyKanjiBoundary,
-			}),
-		};
+		const result = matchesGlobal
+			? {
+				rules: this.cachedCompiledRules,
+				consistencyMatcher: this.cachedConsistencyMatcher,
+			}
+			: {
+				rules: compiled,
+				consistencyMatcher: new ConsistencyMatcher(consistencyRules, {
+					bracketMode: settings.consistencyBracketMode,
+					bracketPairs: settings.bracketPairs,
+					kanjiBoundaryGuard: settings.consistencyKanjiBoundary,
+				}),
+			};
+
+		this.effectiveRulesCache.delete(noteFile.path);
+		this.effectiveRulesCache.set(noteFile.path, {
+			rulesRev: currentRev,
+			fmKey,
+			rules: result.rules,
+			consistencyMatcher: result.consistencyMatcher,
+		});
+		while (this.effectiveRulesCache.size > 10) {
+			const oldestKey = this.effectiveRulesCache.keys().next().value;
+			if (oldestKey === undefined) break;
+			this.effectiveRulesCache.delete(oldestKey);
+		}
+
+		return result;
 	}
 
 	/**
@@ -1133,6 +1297,9 @@ export class RuleManager {
 						startLine: existingStartLine,
 					});
 				} else {
+					if (frontmatter['linter-scope'] !== undefined) {
+						delete frontmatter['linter-scope'];
+					}
 					if (Array.isArray(current)) {
 						frontmatter['linter-rules'] = {
 							enabled: [...current],
@@ -1218,6 +1385,12 @@ export class RuleManager {
 						startLine: existingStartLine,
 					});
 				} else {
+					if (frontmatter['linter-live'] !== undefined) {
+						delete frontmatter['linter-live'];
+					}
+					if (frontmatter['linter-live-lint'] !== undefined) {
+						delete frontmatter['linter-live-lint'];
+					}
 					if (Array.isArray(current)) {
 						frontmatter['linter-rules'] = {
 							enabled: [...current],
@@ -1352,20 +1525,10 @@ export class RuleManager {
 	}
 
 	/**
-	 * Returns metadata about all installed rule files in the vault, sorted by file name.
+	 * Returns metadata about all installed rule files in the vault, already sorted by file name.
 	 */
 	getInstalledRuleFiles(): InstalledRuleFileInfo[] {
-		return Array.from(this.installedFiles.values()).sort(
-			(a, b) =>
-				a.file.name.localeCompare(b.file.name, undefined, {
-					numeric: true,
-					sensitivity: 'base',
-				}) ||
-				a.file.path.localeCompare(b.file.path, undefined, {
-					numeric: true,
-					sensitivity: 'base',
-				}),
-		);
+		return Array.from(this.installedFiles.values());
 	}
 
 	/**
@@ -1392,7 +1555,7 @@ export class RuleManager {
 	}
 
 	/**
-	 * Enables or disables a rule file and updates settings.
+	 * Enables or disables a rule file and updates settings without re-reading files from disk.
 	 */
 	async toggleRuleFile(filePath: string, enabled: boolean): Promise<void> {
 		const settings = this.getSettings();
@@ -1406,7 +1569,14 @@ export class RuleManager {
 
 		settings.disabledRuleFiles = Array.from(disabledSet);
 		await this.saveSettings();
-		await this.loadRules();
+
+		const fileInfo = this.installedFiles.get(filePath);
+		if (fileInfo) {
+			fileInfo.enabled = enabled;
+			this.rebuildGlobalCaches();
+		} else {
+			await this.loadRules();
+		}
 	}
 
 	/**
@@ -1470,55 +1640,108 @@ export class RuleManager {
 		}
 	}
 
+	private serializeLinterFrontmatter(file: TFile): string {
+		const cache = this.app.metadataCache.getFileCache(file);
+		const fm: Record<string, unknown> | undefined = cache?.frontmatter;
+		if (!fm) return '';
+		const relevant = {
+			rules: fm['linter-rules'],
+			scope: fm['linter-scope'],
+			live: fm['linter-live'],
+			liveLint: fm['linter-live-lint'],
+			disabledRules: fm['linter-disabled-rules'],
+			startLine: fm['linter-start-line'],
+		};
+		if (
+			relevant.rules === undefined &&
+			relevant.scope === undefined &&
+			relevant.live === undefined &&
+			relevant.liveLint === undefined &&
+			relevant.disabledRules === undefined &&
+			relevant.startLine === undefined
+		) {
+			return '';
+		}
+		return JSON.stringify(relevant);
+	}
+
 	private registerVaultWatchers(): void {
+		const isInRulesFolder = (path: string): boolean => {
+			const folderPath = normalizePath(this.getSettings().rulesFolderPath);
+			if (!folderPath || folderPath === '.' || folderPath === '/') {
+				return true;
+			}
+			return path.startsWith(`${folderPath}/`);
+		};
+
 		const isRelevantFile = (file: TAbstractFile): boolean => {
 			if (!(file instanceof TFile) || (!file.name.endsWith('.json') && !file.name.endsWith('.md'))) {
 				return false;
 			}
-			const folderPath = normalizePath(this.getSettings().rulesFolderPath);
-			return file.path.startsWith(`${folderPath}/`);
+			return isInRulesFolder(file.path);
 		};
 
-		this.eventRefs.push(
+		this.vaultEventRefs.push(
 			this.app.vault.on('create', (file) => {
 				if (isRelevantFile(file)) {
-					void this.loadRules();
+					this.scheduleReload();
 				}
 			}),
 		);
 
-		this.eventRefs.push(
+		this.vaultEventRefs.push(
 			this.app.vault.on('modify', (file) => {
 				if (isRelevantFile(file)) {
-					void this.loadRules();
+					this.scheduleReload();
 				}
 			}),
 		);
 
-		this.eventRefs.push(
+		this.vaultEventRefs.push(
 			this.app.vault.on('delete', (file) => {
+				this.noteFrontmatterOverrides.delete(file.path);
+				this.lastKnownFrontmatterSnapshots.delete(file.path);
+				this.effectiveRulesCache.delete(file.path);
 				if (isRelevantFile(file)) {
-					void this.loadRules();
+					this.scheduleReload();
 				}
 			}),
 		);
 
-		this.eventRefs.push(
+		this.vaultEventRefs.push(
 			this.app.vault.on('rename', (file, oldPath) => {
-				const folderPath = normalizePath(this.getSettings().rulesFolderPath);
-				if (isRelevantFile(file) || oldPath.startsWith(`${folderPath}/`)) {
-					void this.loadRules();
+				this.noteFrontmatterOverrides.delete(oldPath);
+				this.lastKnownFrontmatterSnapshots.delete(oldPath);
+				this.effectiveRulesCache.delete(oldPath);
+				if (isRelevantFile(file) || isInRulesFolder(oldPath)) {
+					this.scheduleReload();
 				}
 			}),
 		);
 
-		this.eventRefs.push(
+		this.metadataEventRefs.push(
 			this.app.metadataCache.on('changed', (file) => {
-				if (file.name.endsWith('.md')) {
-					this.noteFrontmatterOverrides.delete(file.path);
-					globalScanCache.bumpRulesRevision();
-					this.notifyListeners();
+				if (!file.name.endsWith('.md')) return;
+				const nextSnapshot = this.serializeLinterFrontmatter(file);
+				const prevSnapshot = this.lastKnownFrontmatterSnapshots.get(file.path);
+				this.noteFrontmatterOverrides.delete(file.path);
+
+				if (prevSnapshot === undefined) {
+					this.lastKnownFrontmatterSnapshots.set(file.path, nextSnapshot);
+					if (nextSnapshot === '') {
+						// Routine edit on a note without linter frontmatter: keep incremental scan state intact
+						return;
+					}
+				} else if (prevSnapshot === nextSnapshot) {
+					// Metadata changed (e.g. headings/links/tags) but linter frontmatter is unchanged
+					return;
+				} else {
+					this.lastKnownFrontmatterSnapshots.set(file.path, nextSnapshot);
 				}
+
+				this.effectiveRulesCache.delete(file.path);
+				globalScanCache.bumpRulesRevision();
+				this.notifyListeners();
 			}),
 		);
 	}
