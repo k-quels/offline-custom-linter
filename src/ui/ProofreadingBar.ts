@@ -126,6 +126,7 @@ export class ProofreadingBar {
 	private floatingTooltipIssue?: LintIssue;
 	private tooltipScrollRafId: number | null = null;
 	private tooltipDismissHandler?: () => void;
+	private activeSeverityMenu?: Menu;
 
 	// Layout management and listeners
 	private viewportHandler: (() => void) | null = null;
@@ -147,10 +148,17 @@ export class ProofreadingBar {
 	}
 
 	private buildUI(): void {
+		// Prevent bar and drawer elements from stealing focus from the editor (which hides virtual keyboard on iPadOS/iOS)
+		const preventFocusLoss = (e: Event) => {
+			e.preventDefault();
+		};
+
 		// Main bar
 		this.barEl = this.containerEl.createDiv({
 			cls: 'offline-custom-linter-proofreading-bar',
 		});
+		this.barEl.addEventListener('pointerdown', preventFocusLoss);
+		this.barEl.addEventListener('mousedown', preventFocusLoss);
 
 		// Main toolbar row
 		const mainRowEl = this.barEl.createDiv({
@@ -348,6 +356,8 @@ export class ProofreadingBar {
 		this.drawerEl = this.containerEl.createDiv({
 			cls: 'offline-custom-linter-proofreading-drawer is-collapsed',
 		});
+		// Prevent mouse clicks on drawer items from stealing editor focus while allowing touch scrolling
+		this.drawerEl.addEventListener('mousedown', preventFocusLoss);
 
 		this.drawerListEl = this.drawerEl.createDiv({
 			cls: 'offline-custom-linter-drawer-list',
@@ -469,7 +479,20 @@ export class ProofreadingBar {
 	}
 
 	private openSeverityFilterMenu(e: MouseEvent): void {
+		if (this.activeSeverityMenu) {
+			const prevMenu = this.activeSeverityMenu;
+			this.activeSeverityMenu = undefined;
+			prevMenu.hide();
+			return;
+		}
+
 		const menu = new Menu();
+		this.activeSeverityMenu = menu;
+		menu.onHide(() => {
+			if (this.activeSeverityMenu === menu) {
+				this.activeSeverityMenu = undefined;
+			}
+		});
 
 		let errorCount = 0;
 		let warningCount = 0;
@@ -1046,6 +1069,13 @@ export class ProofreadingBar {
 		const tooltipEl = doc.body.createDiv({
 			cls: 'offline-custom-linter-selection-tooltip',
 		});
+
+		// Prevent tooltip buttons from stealing focus from the editor (which hides virtual keyboard on iPadOS/iOS)
+		const preventTooltipFocusLoss = (e: Event) => {
+			e.preventDefault();
+		};
+		tooltipEl.addEventListener('pointerdown', preventTooltipFocusLoss);
+		tooltipEl.addEventListener('mousedown', preventTooltipFocusLoss);
 
 		tooltipEl.createSpan({
 			cls: 'offline-custom-linter-selection-tooltip-label',
@@ -2986,6 +3016,11 @@ export class ProofreadingBar {
 		this.activeDragCleanup?.();
 		this.activeResizeCleanup?.();
 
+		if (this.activeSeverityMenu) {
+			const menu = this.activeSeverityMenu;
+			this.activeSeverityMenu = undefined;
+			menu.hide();
+		}
 		this.hideFloatingTooltip();
 		this.cleanupLayoutListeners();
 
