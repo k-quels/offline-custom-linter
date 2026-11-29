@@ -128,6 +128,26 @@ All commands are available from the Obsidian Command Palette:
 
 ---
 
+## Installation
+
+### From Obsidian Community Plugins
+1. Open **Settings → Community plugins** in Obsidian.
+2. Disable Restricted Mode if needed, then select **Browse**.
+3. Search for **Offline Custom Linter** and select **Install**, then **Enable**.
+
+### Manual Installation
+1. Download the zip archive or `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Releases](../../releases).
+2. Place them into `<YourVault>/.obsidian/plugins/offline-custom-linter/`.
+3. Reload Obsidian and enable **Offline Custom Linter** under **Settings → Community plugins**.
+
+### Quick Start After Installation
+- By default, `_settings/lint-rules` is created as the folder for storing rule files. You can change this in the plugin settings.
+- I recommend starting by downloading rule files from **Settings → Offline Custom Linter → Community rules → Fetch rules list**, then testing whether live linting underlines appear in any note.
+- Click an underline or run a command to open the Proofreading Bar.
+- If there are rules you don't want detected, you can easily disable them from the Proofreading Bar.
+
+---
+
 ## Included Community Rules
 
 In **Settings → Offline Custom Linter → Community rules**, you can download rule packs from the official catalog (`rules/rules.json`).
@@ -181,25 +201,18 @@ For local custom rule files, I recommend using `00`–`49`, though there is no s
   └─ Reserved for future use
 ```
 
----
+### Custom Catalog Specifications & Limits
 
-## Installation
+When hosting your own catalog (`rules.json` and rule files) and specifying a custom URL in settings, the following validation rules and limits apply for security and performance:
 
-### From Obsidian Community Plugins
-1. Open **Settings → Community plugins** in Obsidian.
-2. Disable Restricted Mode if needed, then select **Browse**.
-3. Search for **Offline Custom Linter** and select **Install**, then **Enable**.
-
-### Manual Installation
-1. Download the zip archive or `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Releases](../../releases).
-2. Place them into `<YourVault>/.obsidian/plugins/offline-custom-linter/`.
-3. Reload Obsidian and enable **Offline Custom Linter** under **Settings → Community plugins**.
-
-### Quick Start After Installation
-- By default, `_settings/lint-rules` is created as the folder for storing rule files. You can change this in the plugin settings.
-- I recommend starting by downloading rule files from **Settings → Offline Custom Linter → Community rules → Fetch rules list**, then testing whether live linting underlines appear in any note.
-- Click an underline or run a command to open the Proofreading Bar.
-- If there are rules you don't want detected, you can easily disable them from the Proofreading Bar.
+- **Protocol**: `https://` is required. `http://` is permitted only for local development and private LAN addresses (`localhost`, `*.localhost`, `*.local`, `127.0.0.0/8`, `[::1]`, `192.168.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12`).
+- **Rule paths (`path`)**: Must be a relative path ending in `.md` or `.json` within the catalog base URL (no `..`, `\`, `?`, `#`, leading `/`, or URL schemes).
+- **Regex safety**: Patterns prone to catastrophic backtracking (ReDoS)—such as nested quantifiers, ambiguous alternations under quantifiers, or quantifier bounds exceeding `1,000`—are rejected with the offending rule ID shown in the error notice.
+- **Size & count limits**:
+  - Catalog JSON: up to **5 MB** / **500** items
+  - Rule file: up to **20 MB** / **50,000** rules
+  - Consistency rule: up to **200** variants in `group` / **500** entries in `excludePhrases`
+  - Field lengths: `id` / `name` up to **200** chars; `pattern` / `message` / `expected` up to **2,000** chars; `description` up to **10,000** chars
 
 ---
 

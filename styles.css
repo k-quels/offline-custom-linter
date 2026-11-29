@@ -478,9 +478,21 @@ button.offline-custom-linter-icon-btn,
 
 .offline-custom-linter-modal-footer {
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	justify-content: flex-start;
+	gap: 8px;
+	width: 100%;
+	min-width: 0;
 	margin-top: 14px;
 	padding-top: 4px;
+}
+
+.offline-custom-linter-modal-footer button {
+	width: auto;
+	max-width: 100%;
+	flex: 0 0 auto;
+	margin: 0;
 }
 
 .offline-custom-linter-btn-secondary {
@@ -1765,9 +1777,10 @@ body.is-phone .modal.offline-custom-linter-rule-file-dialog-modal {
 
 .offline-custom-linter-diff-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	justify-content: space-between;
-	gap: 16px;
+	gap: 6px 16px;
 	padding: 10px 14px;
 	border-bottom: 1px solid var(--background-modifier-border);
 	border-left: 3px solid transparent;
@@ -1819,8 +1832,15 @@ body.is-phone .modal.offline-custom-linter-rule-file-dialog-modal {
 }
 
 .offline-custom-linter-diff-row-action {
+	position: relative;
 	flex-shrink: 0;
 	margin-top: 2px;
+}
+
+.offline-custom-linter-diff-row-action .dropdown.is-measuring {
+	left: 0;
+	top: 0;
+	max-width: 100%;
 }
 
 .offline-custom-linter-modal .offline-custom-linter-diff-row-action select {
@@ -1834,6 +1854,13 @@ body.is-phone .modal.offline-custom-linter-rule-file-dialog-modal {
 	border-radius: var(--radius-s, 4px);
 	font-family: var(--font-monospace);
 	font-size: 0.82em;
+	box-sizing: border-box;
+}
+
+.offline-custom-linter-diff-row>.offline-custom-linter-diff-changes-container {
+	flex: 0 0 100%;
+	width: 100%;
+	margin-top: 2px;
 }
 
 .offline-custom-linter-diff-change-line {

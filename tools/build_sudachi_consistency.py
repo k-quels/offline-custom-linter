@@ -17,7 +17,7 @@ CSV_FILE = os.path.join(BASE_DIR, "synonyms.txt")
 OUTPUT_MD = os.path.join(BASE_DIR, "70_sudachi_consistency_ja.md")
 
 # Optional: Path to sync directly into plugin rules directory
-PLUGIN_RULES_MD = os.path.abspath(os.path.join(BASE_DIR, "..", "..", "..", "rules", "ja", "70_sudachi_consistency_ja.md"))
+PLUGIN_RULES_MD = os.path.abspath(os.path.join(BASE_DIR, "..", "rules", "ja", "70_sudachi_consistency_ja.md"))
 SYNC_TO_RULES_DIR = True
 
 if not os.path.exists(CSV_FILE):
@@ -226,11 +226,11 @@ for (group_id, vocab_no), word_set in groups.items():
             "type": "consistency",
             "group": word_list,
             "message": message,
-            "severity": "warning"
+            "severity": "info"
         })
 
 # Format as Markdown rule file matching the Obsidian plugin format
-rule_title = "Sudachi 表記ゆれ検知ルール"
+rule_title = "Sudachiベース 表記ゆれ検知ルール"
 rule_description = "Sudachi同義語辞書から抽出した同一語彙の表記ゆれ検知ルールです。"
 
 rules_lines = ",\n".join(
@@ -250,7 +250,24 @@ json_body = (
     "}\n"
 )
 
-md_content = f"# {rule_title}\n\n{rule_description}\n\n```json\n{json_body}```\n"
+md_content = f"""# {rule_title}
+
+```text
+{rule_description}
+
+- 出典: WorksApplications/SudachiDict (synonyms.txt)
+  https://github.com/WorksApplications/SudachiDict
+- 著作権: Copyright (c) 2017-2024 Works Applications Co., Ltd.
+- ライセンス: Apache License, Version 2.0
+  https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/APACHE-2.0.txt
+  (公式条文: https://www.apache.org/licenses/LICENSE-2.0)
+- 改変の告知: 元の synonyms.txt に対し、専門分野語彙・英字混在・単数/複数形・略語等の除外フィルタリングおよび本プラグイン用の表記ゆれ検知ルール形式への変換（改変）を行って収録しています。
+  詳細 (NOTICE.md): https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md
+```
+
+```json
+{json_body}```
+"""
 
 # Write to primary output markdown file
 with open(OUTPUT_MD, "w", encoding="utf-8") as f:

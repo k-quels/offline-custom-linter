@@ -15,6 +15,7 @@ import { DEFAULT_BRACKET_PAIRS, MAX_BRACKET_PAIRS_INPUT_LENGTH } from './linter/
 import { globalScanCache } from './linter/scanCache';
 import { DEFAULT_CATALOG_URL } from './catalog/catalogManager';
 import { resolveThemeCssVarColor } from './utils/severityStyles';
+import { CatalogValidationError } from './utils/security';
 
 export type ProofreadingBarPosition = 'top' | 'bottom';
 
@@ -177,6 +178,32 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 		}
 	}
 
+	private showRuleDownloadError(name: string, error: unknown): void {
+		if (error instanceof CatalogValidationError) {
+			const reason = t(error.reasonKey, error.reasonParams);
+			if (error.ruleId) {
+				new Notice(
+					t('NOTICE_RULE_DOWNLOAD_REJECTED_RULE', {
+						name,
+						ruleId: error.ruleId,
+						reason,
+					}),
+					8000,
+				);
+				return;
+			}
+			new Notice(
+				t('NOTICE_RULE_DOWNLOAD_REJECTED', {
+					name,
+					reason,
+				}),
+				8000,
+			);
+			return;
+		}
+		new Notice(t('NOTICE_RULE_DOWNLOAD_ERROR', { name }));
+	}
+
 	private renderRuleFileSetting(
 		setting: Setting,
 		item: InstalledRuleFileInfo,
@@ -336,8 +363,21 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 							try {
 								this.catalogItems = await this.plugin.catalogManager.fetchCatalog();
 								new Notice(t('SETTINGS_NOTICE_CATALOG_FETCH_SUCCESS'));
-							} catch {
-								new Notice(t('SETTINGS_NOTICE_CATALOG_FETCH_ERROR'));
+							} catch (err) {
+								if (err instanceof CatalogValidationError) {
+									if (err.code === 'INVALID_URL') {
+										new Notice(t('SETTINGS_NOTICE_CATALOG_URL_INVALID'), 8000);
+									} else {
+										new Notice(
+											t('SETTINGS_NOTICE_CATALOG_FETCH_REJECTED', {
+												reason: t(err.reasonKey, err.reasonParams),
+											}),
+											8000,
+										);
+									}
+								} else {
+									new Notice(t('SETTINGS_NOTICE_CATALOG_FETCH_ERROR'));
+								}
 							} finally {
 								this.isFetchingCatalog = false;
 								this.refresh();
@@ -371,8 +411,8 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 										await this.plugin.catalogManager.downloadRule(catItem);
 										new Notice(t('SETTINGS_NOTICE_RULE_DOWNLOADED', { name: catItem.name }));
 										await this.plugin.ruleManager.loadRules();
-									} catch {
-										new Notice(t('NOTICE_RULE_DOWNLOAD_ERROR', { name: catItem.name }));
+									} catch (err) {
+										this.showRuleDownloadError(catItem.name, err);
 									} finally {
 										this.refresh();
 									}
@@ -422,8 +462,8 @@ export class OfflineCustomLinterSettingTab extends PluginSettingTab {
 											new Notice(t('SETTINGS_NOTICE_RULE_DOWNLOADED', { name: catItem.name }));
 											this.refresh();
 										}
-									} catch {
-										new Notice(t('NOTICE_RULE_DOWNLOAD_ERROR', { name: catItem.name }));
+									} catch (err) {
+										this.showRuleDownloadError(catItem.name, err);
 										btn.setDisabled(false);
 									}
 								}),

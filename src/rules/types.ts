@@ -37,6 +37,7 @@ export interface RuleFile {
 	version: string;
 	lang?: string;
 	description?: string;
+	markdownDescription?: string;
 	rules: Rule[];
 }
 

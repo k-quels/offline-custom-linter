@@ -1,18 +1,24 @@
 # ひらく漢字・日常・送り仮名表記ゆれルール
 
-小説や日常の日本語文章において混在しやすい「漢字のひらき（時/とき、事/こと、言う/いう）」や「送り仮名の本則・許容（行う/行なう、表す/表わす、問い合わせ/問合せ）」などの表記ゆれを検出します。
+```text
+小説や日常の日本語文章において混在しやすい「漢字のひらき」や「送り仮名」などの表記ゆれを検出します。
 
-本ルールは、以下のオープンソースおよび公的基準に基づいて抽出・再編成（改変）されています（詳細は [NOTICE.md](https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md) を参照）：
-- **出典 1**: [akiomik/textlint-rule-ja-hiraku](https://github.com/akiomik/textlint-rule-ja-hiraku)
-  - **著作権**: Copyright (c) Akiomi Kamakura
-  - **ライセンス**: [Apache License, Version 2.0](https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/APACHE-2.0.txt)（[公式条文](https://www.apache.org/licenses/LICENSE-2.0)）
-  - **改変の告知**: 品詞別辞書から漢字表記と平仮名表記のペアを抽出し、同一文書内の表記ゆれ検知ルール形式へ再編成しています。
-- **出典 2**: 文化庁 内閣告示『送り仮名の付け方』および公用文用字用語基準（パブリックドメイン / 著作権法第13条）
+本ルールは、以下のオープンソースおよび公的基準に基づいて抽出・再編成（改変）されています。
+詳細 (NOTICE.md): https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md
+- 出典 1: akiomik/textlint-rule-ja-hiraku
+  https://github.com/akiomik/textlint-rule-ja-hiraku
+  - 著作権: Copyright (c) Akiomi Kamakura
+  - ライセンス: Apache License, Version 2.0
+    https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/APACHE-2.0.txt
+    (公式条文: https://www.apache.org/licenses/LICENSE-2.0)
+  - 改変の告知: 品詞別辞書から漢字表記と平仮名表記のペアを抽出し、同一文書内の表記ゆれ検知ルール形式へ再編成しています。
+- 出典 2: 文化庁 内閣告示『送り仮名の付け方』および公用文用字用語基準（パブリックドメイン / 著作権法第13条）
+```
 
 ```json
 {
   "name": "ひらく漢字・日常・送り仮名表記ゆれルール",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "lang": "ja",
   "description": "「時/とき」「事/こと」「行う/行なう」など、小説や日常文章で混在しやすい漢字の開き・送り仮名の表記ゆれを検出します。（出典: textlint-rule-ja-hiraku / 文化庁『送り仮名の付け方』）",
   "rules": [

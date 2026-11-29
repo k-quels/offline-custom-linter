@@ -1,6 +1,8 @@
 # Markdown formatting rules
 
+```text
 Detects formatting inconsistencies such as full-width spaces and excessive empty lines.
+```
 
 ```json
 {

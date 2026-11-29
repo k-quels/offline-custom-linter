@@ -1,13 +1,18 @@
 # US and UK spelling consistency rules
 
-Detects inconsistent American English (US) vs British English (UK) spellings within a document (e.g. `color` vs `colour`, `analyze` vs `analyse`, `center` vs `centre`).
+```text
+Detects inconsistent American English (US) vs British English (UK) spellings within a document (e.g. color vs colour, analyze vs analyse, center vs centre).
 
-- **Source**: [SCOWL (Spell Checker Oriented Word Lists) - VarCon](http://wordlist.aspell.net/varcon/) (Version 2020.12.07)
-- **Copyright**:
+- Source: SCOWL (Spell Checker Oriented Word Lists) - VarCon (Version 2020.12.07)
+  http://wordlist.aspell.net/varcon/
+- Copyright:
   - Copyright (c) 2000-2020 by Kevin Atkinson and Benjamin Titze (MIT / BSD-style permissive license)
   - Original Ispell word lists: Copyright (c) 1993, Geoff Kuenning, Granada Hills, CA (Modified BSD-style license, clause 4 removed with permission)
-- **License**: See [SCOWL-VARCON.txt](https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/SCOWL-VARCON.txt) and [NOTICE.md](https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md)
-- **Modifications**: Modified from the original `varcon.txt` by extracting US vs. UK spelling pairs (SCOWL level <= 50) and reorganizing them into consistency detection rule groups for this plugin.
+- License:
+  - SCOWL-VARCON.txt: https://github.com/k-quels/offline-custom-linter/blob/master/rules/licenses/SCOWL-VARCON.txt
+  - NOTICE.md: https://github.com/k-quels/offline-custom-linter/blob/master/rules/NOTICE.md
+- Modifications: Modified from the original varcon.txt by extracting US vs. UK spelling pairs (SCOWL level <= 50) and reorganizing them into consistency detection rule groups for this plugin.
+```
 
 ```json
 {

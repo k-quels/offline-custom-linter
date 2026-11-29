@@ -1,7 +1,9 @@
 # Technical & Web terms consistency
 
+```text
 Detects inconsistent spelling and hyphenation of common IT and Web terms (e.g. email / e-mail, plugin / plug-in, frontend / front-end).
 (References: Google Developer Documentation Style Guide / Microsoft Writing Style Guide)
+```
 
 ```json
 {

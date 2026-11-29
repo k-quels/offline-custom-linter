@@ -11,6 +11,7 @@ import {
 import { compileRules, ConsistencyMatcher } from '../linter/scanner';
 import { FolderRuleSetting, OfflineCustomLinterSettings } from '../settings';
 import { globalScanCache } from '../linter/scanCache';
+import { CatalogValidationError, validateSafeRuleFileName } from '../utils/security';
 
 export interface RuleFileIdentifiable {
 	path: string;
@@ -50,15 +51,160 @@ export function matchesRuleFileName(targetName: string, file: RuleFileIdentifiab
 }
 
 /**
+ * Extracts the last top-level fenced `json` code block and its starting line index from Markdown content
+ * following CommonMark fence length rules so nested/description fences cannot spoof rules.
+ */
+function extractTopLevelJsonCodeBlock(
+	content: string,
+): { jsonText: string; fenceStartLine: number } | null {
+	const lines = content.split(/\r?\n/);
+	let inFence = false;
+	let fenceChar = '';
+	let fenceLen = 0;
+	let isJsonBlock = false;
+	let currentStartLine = 0;
+	let currentLines: string[] = [];
+	let lastResult: { jsonText: string; fenceStartLine: number } | null = null;
+
+	for (let idx = 0; idx < lines.length; idx++) {
+		const line = lines[idx] ?? '';
+		if (!inFence) {
+			const openMatch = line.match(/^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/);
+			if (openMatch && openMatch[1]) {
+				const marker = openMatch[1];
+				const info = (openMatch[2] ?? '').trim();
+				const ch = marker[0] ?? '';
+				if (ch === '`' && info.includes('`')) {
+					continue;
+				}
+				inFence = true;
+				fenceChar = ch;
+				fenceLen = marker.length;
+				currentStartLine = idx;
+				const lang = (info.split(/\s+/)[0] ?? '').toLowerCase();
+				isJsonBlock = lang === 'json';
+				currentLines = [];
+			}
+		} else {
+			const closeMatch = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+			if (
+				closeMatch &&
+				closeMatch[1] &&
+				closeMatch[1][0] === fenceChar &&
+				closeMatch[1].length >= fenceLen
+			) {
+				if (isJsonBlock) {
+					lastResult = {
+						jsonText: currentLines.join('\n').trim(),
+						fenceStartLine: currentStartLine,
+					};
+				}
+				inFence = false;
+				fenceChar = '';
+				fenceLen = 0;
+				isJsonBlock = false;
+				currentLines = [];
+			} else if (isJsonBlock) {
+				currentLines.push(line);
+			}
+		}
+	}
+
+	return lastResult;
+}
+
+/**
+ * Extracts the pre-JSON explanation text located between the `# Title` heading
+ * and the top-level ```json block in a Markdown rule file.
+ * If the text was wrapped in a ```text code fence by serializeRuleFile, unwraps the outer fence.
+ */
+function extractMarkdownPreamble(content: string, fenceStartLine: number): string | undefined {
+	const lines = content.split(/\r?\n/).slice(0, fenceStartLine);
+	let start = 0;
+	while (start < lines.length && !(lines[start] ?? '').trim()) {
+		start++;
+	}
+	// Skip leading Markdown heading (# Title)
+	if (start < lines.length && /^ {0,3}#\s+/.test(lines[start] ?? '')) {
+		start++;
+	}
+	while (start < lines.length && !(lines[start] ?? '').trim()) {
+		start++;
+	}
+	let end = lines.length;
+	while (end > start && !(lines[end - 1] ?? '').trim()) {
+		end--;
+	}
+	if (start >= end) {
+		return undefined;
+	}
+
+	const preLines = lines.slice(start, end);
+	// Check if the entire preamble is enclosed in a single ```text fence
+	const firstLine = preLines[0] ?? '';
+	const lastLine = preLines[preLines.length - 1] ?? '';
+	const openMatch = firstLine.match(/^ {0,3}(`{3,}|~{3,})\s*text[ \t]*$/i);
+	if (openMatch && openMatch[1] && preLines.length >= 2) {
+		const marker = openMatch[1];
+		const ch = marker[0] ?? '';
+		const closeMatch = lastLine.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+		if (
+			closeMatch &&
+			closeMatch[1] &&
+			closeMatch[1][0] === ch &&
+			closeMatch[1].length >= marker.length
+		) {
+			return preLines.slice(1, preLines.length - 1).join('\n');
+		}
+	}
+
+	return preLines.join('\n');
+}
+
+/**
+ * Returns a backtick fence string longer than any consecutive backtick run in the given text.
+ */
+function getSafeBacktickFence(text: string): string {
+	let maxRun = 0;
+	const matches = text.match(/`+/g);
+	if (matches) {
+		for (const m of matches) {
+			if (m.length > maxRun) {
+				maxRun = m.length;
+			}
+		}
+	}
+	return '`'.repeat(Math.max(3, maxRun + 1));
+}
+
+/**
+ * Sanitizes a heading string to a single line without control characters.
+ */
+function sanitizeSingleLineHeading(text: string): string {
+	let out = '';
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) {
+			out += ' ';
+		} else {
+			out += text[i];
+		}
+	}
+	return out.replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Parses raw file content as RuleFile, supporting both raw JSON and Markdown ```json code blocks.
  */
 export function parseRuleFileContent(content: string, isMarkdown: boolean): RuleFile {
 	let jsonText = content.trim();
+	let markdownDescription: string | undefined;
 
 	if (isMarkdown) {
-		const match = content.match(/```json\s*([\s\S]*?)\s*```/);
-		if (match && match[1]) {
-			jsonText = match[1].trim();
+		const extracted = extractTopLevelJsonCodeBlock(content);
+		if (extracted !== null) {
+			jsonText = extracted.jsonText;
+			markdownDescription = extractMarkdownPreamble(content, extracted.fenceStartLine);
 		}
 	}
 
@@ -66,12 +212,16 @@ export function parseRuleFileContent(content: string, isMarkdown: boolean): Rule
 	if (!parsed || !Array.isArray(parsed.rules)) {
 		throw new Error('Invalid rule file format: missing "rules" array.');
 	}
+	if (markdownDescription !== undefined) {
+		parsed.markdownDescription = markdownDescription;
+	}
 	return parsed;
 }
 
 /**
  * Serializes a RuleFile into a human-readable, compact single-line-per-rule format.
- * If asMarkdown is true, wraps it in a Markdown document with a ```json code block.
+ * If asMarkdown is true, wraps it in a Markdown document with a ```json code block
+ * and encloses description in a safe ```text fence to prevent Markdown/code-block injection.
  */
 export function serializeRuleFile(ruleFile: RuleFile, asMarkdown = false): string {
 	const rulesLines = ruleFile.rules.map((r) => '    ' + JSON.stringify(r)).join(',\n');
@@ -89,9 +239,15 @@ export function serializeRuleFile(ruleFile: RuleFile, asMarkdown = false): strin
 	const jsonText = `{\n${headerParts.join(',\n')},\n  "rules": [\n${rulesLines}\n  ]\n}\n`;
 
 	if (asMarkdown) {
-		const title = ruleFile.name || 'Custom Rules';
-		const desc = ruleFile.description ? `\n${ruleFile.description}\n` : '';
-		return `# ${title}\n${desc}\n\`\`\`json\n${jsonText}\`\`\`\n`;
+		const title = sanitizeSingleLineHeading(ruleFile.name || 'Custom Rules') || 'Custom Rules';
+		let desc = '';
+		const preJsonText = ruleFile.markdownDescription ?? ruleFile.description;
+		if (preJsonText) {
+			const descFence = getSafeBacktickFence(preJsonText);
+			desc = `\n${descFence}text\n${preJsonText}\n${descFence}\n`;
+		}
+		const jsonFence = getSafeBacktickFence(jsonText);
+		return `# ${title}\n${desc}\n${jsonFence}json\n${jsonText}${jsonFence}\n`;
 	}
 
 	return jsonText;
@@ -1587,7 +1743,7 @@ export class RuleManager {
 		await this.ensureRulesFolder();
 		const folderPath = normalizePath(this.getSettings().rulesFolderPath);
 
-		let cleanName = fileName.trim();
+		let cleanName = validateSafeRuleFileName(fileName);
 		const isExplicitJson = cleanName.endsWith('.json');
 		const isExplicitMd = cleanName.endsWith('.md');
 
@@ -1597,7 +1753,15 @@ export class RuleManager {
 		}
 
 		const isMarkdown = cleanName.endsWith('.md');
-		const fullPath = normalizePath(`${folderPath}/${cleanName}`);
+		const isRoot = !folderPath || folderPath === '.' || folderPath === '/';
+		const fullPath = normalizePath(isRoot ? cleanName : `${folderPath}/${cleanName}`);
+		if (!isRoot && (!fullPath.startsWith(`${folderPath}/`) || fullPath.slice(folderPath.length + 1) !== cleanName)) {
+			throw new CatalogValidationError(
+				'INVALID_FILENAME',
+				`Resolved rule file path escapes rules folder: "${fileName}"`,
+				'CATALOG_ERR_INVALID_FILENAME',
+			);
+		}
 		const content = serializeRuleFile(ruleFile, isMarkdown);
 
 		const existing = this.app.vault.getAbstractFileByPath(fullPath);

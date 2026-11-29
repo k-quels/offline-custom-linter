@@ -1,6 +1,14 @@
 import { requestUrl } from 'obsidian';
 import { RuleCatalogItem, RuleFile } from '../rules/types';
 import { RuleManager, parseRuleFileContent } from '../rules/ruleManager';
+import {
+	CatalogValidationError,
+	getUtf8ByteLength,
+	validateCatalogItems,
+	validateCatalogRulePath,
+	validateCatalogUrl,
+	validateRuleFile,
+} from '../utils/security';
 
 export const DEFAULT_CATALOG_URL =
 	'https://raw.githubusercontent.com/k-quels/offline-custom-linter/master/rules/rules.json';
@@ -109,6 +117,8 @@ export class CatalogManager {
 	}
 
 	private async fetchCatalogFromUrl(url: string): Promise<RuleCatalogItem[]> {
+		validateCatalogUrl(url);
+
 		const res = await requestUrl({
 			url,
 			headers: {
@@ -117,9 +127,10 @@ export class CatalogManager {
 		});
 
 		if (res.status >= 200 && res.status < 300) {
-			const items = res.json as RuleCatalogItem[];
+			const rawByteLength = typeof res.text === 'string' ? getUtf8ByteLength(res.text) : undefined;
+			const items: unknown = res.json;
 			if (Array.isArray(items)) {
-				return items;
+				return validateCatalogItems(items, rawByteLength);
 			}
 		}
 		throw new Error(`Failed to fetch catalog: HTTP ${res.status}`);
@@ -131,12 +142,22 @@ export class CatalogManager {
 	 */
 	async fetchCatalog(): Promise<RuleCatalogItem[]> {
 		const primaryUrl = this.getCatalogUrl();
+		// Validate URL before making any network request (do not fall back on invalid/insecure URLs)
+		validateCatalogUrl(primaryUrl);
+
 		try {
 			const items = await this.fetchCatalogFromUrl(primaryUrl);
 			this.resolvedForInput = primaryUrl;
 			this.resolvedCatalogUrl = primaryUrl;
 			return items;
 		} catch (primaryError) {
+			if (
+				primaryError instanceof CatalogValidationError &&
+				(primaryError.code === 'INVALID_URL' || primaryError.code === 'SIZE_LIMIT' || primaryError.code === 'INVALID_CATALOG')
+			) {
+				console.warn('[OfflineCustomLinter] Rejected rule catalog:', primaryError);
+				throw primaryError;
+			}
 			const fallbackUrl = this.buildFallbackCatalogUrl(primaryUrl);
 			if (fallbackUrl && fallbackUrl !== primaryUrl) {
 				try {
@@ -160,30 +181,31 @@ export class CatalogManager {
 	async fetchRuleFile(item: RuleCatalogItem): Promise<RuleFile> {
 		try {
 			const baseUrl = this.getRawBaseUrl().replace(/\/+$/, '');
-			const rulePath = item.path.replace(/^\/+/, '');
-			const url = `${baseUrl}/${rulePath}`;
+			const { resolvedUrl } = validateCatalogRulePath(item.path, baseUrl);
 			const res = await requestUrl({
-				url,
+				url: resolvedUrl,
 				headers: {
 					'Cache-Control': 'no-cache',
 				},
 			});
 
 			if (res.status >= 200 && res.status < 300) {
-				const isMd = item.path.endsWith('.md');
-				const parsed = isMd
-					? parseRuleFileContent(res.text, true)
-					: (JSON.parse(res.text) as RuleFile);
+				const rawText = res.text ?? '';
+				const rawByteLength = getUtf8ByteLength(rawText);
+				const isMd = item.path.toLowerCase().endsWith('.md');
+				const parsed: unknown = isMd
+					? parseRuleFileContent(rawText, true)
+					: JSON.parse(rawText);
 
-				if (!parsed || !Array.isArray(parsed.rules)) {
-					throw new Error('Invalid rule file downloaded: missing "rules" array.');
-				}
-
-				return parsed;
+				return validateRuleFile(parsed, { rawByteLength, checkRegex: true });
 			}
 			throw new Error(`Download failed: HTTP ${res.status}`);
 		} catch (error) {
-			console.error(`[OfflineCustomLinter] Failed to fetch rule "${item.name}":`, error);
+			if (error instanceof CatalogValidationError) {
+				console.warn(`[OfflineCustomLinter] Rejected rule "${item.name}":`, error);
+			} else {
+				console.error(`[OfflineCustomLinter] Failed to fetch rule "${item.name}":`, error);
+			}
 			throw error;
 		}
 	}
@@ -192,8 +214,9 @@ export class CatalogManager {
 	 * Downloads and installs a rule file from the remote catalog into the vault.
 	 */
 	async downloadRule(item: RuleCatalogItem): Promise<boolean> {
+		const baseUrl = this.getRawBaseUrl().replace(/\/+$/, '');
+		const { fileName } = validateCatalogRulePath(item.path, baseUrl);
 		const parsed = await this.fetchRuleFile(item);
-		const fileName = item.path.split('/').pop() ?? `${item.id}.md`;
 		await this.ruleManager.saveRuleFile(fileName, parsed);
 		return true;
 	}

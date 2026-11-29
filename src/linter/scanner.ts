@@ -1,5 +1,6 @@
 import { CompiledRule, ConsistencyBracketMode, ConsistencyRule, LintIssue, Rule } from '../rules/types';
 import { t } from '../lang/helpers';
+import { checkRegexSafety } from '../utils/security';
 
 /**
  * Cancellation token for cooperative asynchronous aborts.
@@ -79,6 +80,13 @@ export function compileRule(rule: Rule, sourceFileName?: string): CompiledRule |
 			}
 			// Avoid duplicate flags if user included 'g'
 			const uniqueFlags = Array.from(new Set(flags)).join('');
+			const safety = checkRegexSafety(rule.pattern, uniqueFlags);
+			if (!safety.safe) {
+				console.warn(
+					`[OfflineCustomLinter] Skipped unsafe regex rule "${rule.id}": ${safety.reason ?? 'unknown'}`,
+				);
+				return null;
+			}
 			return {
 				rule,
 				sourceFileName,

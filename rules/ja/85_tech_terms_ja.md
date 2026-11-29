@@ -1,7 +1,9 @@
 # 技術・Web用語 表記ゆれルール
 
+```text
 IT・Web技術用語で混在しやすいハイフン・スペースの表記ゆれを検出します（例: email/e-mail, plugin/plug-in, frontend/front-end）。
 （参考基準: Google Developer Documentation Style Guide / Microsoft Writing Style Guide）
+```
 
 ```json
 {

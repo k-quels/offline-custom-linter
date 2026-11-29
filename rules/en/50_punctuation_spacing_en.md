@@ -1,6 +1,8 @@
 # English punctuation, spacing, and repeated words
 
+```text
 Detects careless typographical errors, repeated words, and punctuation spacing issues in English writing.
+```
 
 ```json
 {

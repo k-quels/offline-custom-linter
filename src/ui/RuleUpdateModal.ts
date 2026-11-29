@@ -1,9 +1,10 @@
-import { App, DropdownComponent, Modal, Notice, Setting, TFile } from 'obsidian';
+import { App, ButtonComponent, DropdownComponent, Modal, Notice, TFile } from 'obsidian';
 import { Rule, RuleCatalogItem, RuleFile } from '../rules/types';
 import { RuleManager } from '../rules/ruleManager';
-import { mergeRuleFiles, RuleFileDiffResult } from '../rules/ruleDiff';
+import { FileMetadataDiff, mergeRuleFiles, RuleFileDiffResult } from '../rules/ruleDiff';
 import { ConfirmModal } from './ConfirmModal';
 import { t } from '../lang/helpers';
+import { normalizeSeverity } from '../utils/security';
 
 export class RuleUpdateModal extends Modal {
 	private item: RuleCatalogItem;
@@ -73,6 +74,19 @@ export class RuleUpdateModal extends Modal {
 		const scrollEl = contentEl.createDiv({
 			cls: 'offline-custom-linter-diff-scroll',
 		});
+
+		// 0. File description diff
+		if (this.diffResult.descriptionDiff) {
+			const descDiff = this.diffResult.descriptionDiff;
+			const sectionEl = scrollEl.createDiv({ cls: 'offline-custom-linter-diff-section' });
+			sectionEl.createEl('h3', {
+				cls: 'offline-custom-linter-diff-section-heading',
+				text: t('RULE_UPDATE_SECTION_DESCRIPTION'),
+			});
+
+			const listEl = sectionEl.createDiv({ cls: 'offline-custom-linter-diff-list' });
+			this.renderDescriptionDiffRow(listEl, descDiff);
+		}
 
 		// 1. Added rules (remote-only)
 		if (this.diffResult.added.length > 0) {
@@ -148,41 +162,78 @@ export class RuleUpdateModal extends Modal {
 			cls: 'offline-custom-linter-modal-footer',
 		});
 
-		new Setting(footerEl)
-			.addButton((btn) =>
-				btn
-					.setButtonText(t('RULE_UPDATE_BUTTON_APPLY'))
-					.setCta()
-					.onClick(() => {
-						btn.setDisabled(true);
-						void this.applyUpdate().catch(() => {
-							btn.setDisabled(false);
+		const applyBtn = new ButtonComponent(footerEl);
+		applyBtn
+			.setButtonText(t('RULE_UPDATE_BUTTON_APPLY'))
+			.setCta()
+			.onClick(() => {
+				applyBtn.setDisabled(true);
+				void this.applyUpdate().catch(() => {
+					applyBtn.setDisabled(false);
+				});
+			});
+
+		const overwriteBtn = new ButtonComponent(footerEl);
+		overwriteBtn
+			.setButtonText(t('RULE_UPDATE_BUTTON_OVERWRITE'))
+			.setWarning()
+			.onClick(() => {
+				new ConfirmModal(
+					this.app,
+					t('RULE_UPDATE_CONFIRM_OVERWRITE'),
+					() => {
+						overwriteBtn.setDisabled(true);
+						void this.overwriteCompletely().catch(() => {
+							overwriteBtn.setDisabled(false);
 						});
-					}),
-			)
-			.addButton((btn) =>
-				btn
-					.setButtonText(t('RULE_UPDATE_BUTTON_OVERWRITE'))
-					.setWarning()
-					.onClick(() => {
-						new ConfirmModal(
-							this.app,
-							t('RULE_UPDATE_CONFIRM_OVERWRITE'),
-							() => {
-								btn.setDisabled(true);
-								void this.overwriteCompletely().catch(() => {
-									btn.setDisabled(false);
-								});
-							},
-							t('RULE_UPDATE_BUTTON_OVERWRITE'),
-						).open();
-					}),
-			)
-			.addButton((btn) =>
-				btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
-					this.close();
-				}),
-			);
+					},
+					t('RULE_UPDATE_BUTTON_OVERWRITE'),
+				).open();
+			});
+
+		new ButtonComponent(footerEl)
+			.setButtonText(t('BUTTON_CANCEL'))
+			.onClick(() => {
+				this.close();
+			});
+	}
+
+	private renderDescriptionDiffRow(
+		containerEl: HTMLElement,
+		descDiff: FileMetadataDiff,
+	): void {
+		const rowEl = containerEl.createDiv({
+			cls: 'offline-custom-linter-diff-row mod-severity-info',
+		});
+
+		const infoEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-info' });
+		const diffDetailsEl = infoEl.createDiv({
+			cls: 'offline-custom-linter-diff-changes-container',
+		});
+		const lineEl = diffDetailsEl.createDiv({
+			cls: 'offline-custom-linter-diff-change-line',
+		});
+		lineEl.createSpan({
+			cls: 'offline-custom-linter-diff-old',
+			text: descDiff.localVal || t('RULE_DIFF_EMPTY_VALUE'),
+		});
+		lineEl.createSpan({
+			cls: 'offline-custom-linter-diff-arrow',
+			text: ' → ',
+		});
+		lineEl.createSpan({
+			cls: 'offline-custom-linter-diff-new',
+			text: descDiff.remoteVal || t('RULE_DIFF_EMPTY_VALUE'),
+		});
+
+		const actionEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-action' });
+		new DropdownComponent(actionEl)
+			.addOption('remote', t('RULE_UPDATE_CHOICE_REMOTE_UPDATE'))
+			.addOption('local', t('RULE_UPDATE_CHOICE_LOCAL'))
+			.setValue(descDiff.choice)
+			.onChange((val) => {
+				descDiff.choice = val as 'remote' | 'local';
+			});
 	}
 
 	private renderDiffRow(
@@ -193,7 +244,7 @@ export class RuleUpdateModal extends Modal {
 		onChange: (val: 'remote' | 'local') => void,
 	): void {
 		const rowEl = containerEl.createDiv({
-			cls: `offline-custom-linter-diff-row mod-severity-${rule.severity}`,
+			cls: `offline-custom-linter-diff-row mod-severity-${normalizeSeverity(rule.severity)}`,
 		});
 
 		// Left info
@@ -250,7 +301,7 @@ export class RuleUpdateModal extends Modal {
 		},
 	): void {
 		const rowEl = containerEl.createDiv({
-			cls: `offline-custom-linter-diff-row mod-severity-${modDiff.remoteRule.severity}`,
+			cls: `offline-custom-linter-diff-row mod-severity-${normalizeSeverity(modDiff.remoteRule.severity)}`,
 		});
 
 		// Left info
@@ -279,7 +330,35 @@ export class RuleUpdateModal extends Modal {
 		// 3. Other changes or pattern line
 		const otherChanges = modDiff.changes.filter((c) => c.property !== 'message');
 		if (otherChanges.length > 0) {
-			const diffDetailsEl = infoEl.createDiv({
+			const hasPatternOrGroupChange = otherChanges.some(
+				(c) => c.property === 'group' || c.property === 'pattern',
+			);
+			if (!hasPatternOrGroupChange) {
+				infoEl.createDiv({
+					cls: 'offline-custom-linter-diff-row-pattern',
+					text: this.formatRulePattern(modDiff.remoteRule),
+				});
+			}
+		} else {
+			infoEl.createDiv({
+				cls: 'offline-custom-linter-diff-row-pattern',
+				text: this.formatRulePattern(modDiff.remoteRule),
+			});
+		}
+
+		// Right action dropdown
+		const actionEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-action' });
+		new DropdownComponent(actionEl)
+			.addOption('remote', t('RULE_UPDATE_CHOICE_REMOTE_UPDATE'))
+			.addOption('local', t('RULE_UPDATE_CHOICE_LOCAL'))
+			.setValue(modDiff.choice)
+			.onChange((val) => {
+				modDiff.choice = val as 'remote' | 'local';
+			});
+
+		// 4. Full-width property diff box below ID/message and dropdown
+		if (otherChanges.length > 0) {
+			const diffDetailsEl = rowEl.createDiv({
 				cls: 'offline-custom-linter-diff-changes-container',
 			});
 			for (const change of otherChanges) {
@@ -303,22 +382,7 @@ export class RuleUpdateModal extends Modal {
 					text: `"${change.newVal}"`,
 				});
 			}
-		} else {
-			infoEl.createDiv({
-				cls: 'offline-custom-linter-diff-row-pattern',
-				text: this.formatRulePattern(modDiff.remoteRule),
-			});
 		}
-
-		// Right action dropdown
-		const actionEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-action' });
-		new DropdownComponent(actionEl)
-			.addOption('remote', t('RULE_UPDATE_CHOICE_REMOTE_UPDATE'))
-			.addOption('local', t('RULE_UPDATE_CHOICE_LOCAL'))
-			.setValue(modDiff.choice)
-			.onChange((val) => {
-				modDiff.choice = val as 'remote' | 'local';
-			});
 	}
 
 	private formatRulePattern(rule: Rule): string {

@@ -28,7 +28,14 @@ export interface UnchangedRuleDiff {
 	remoteRule: Rule;
 }
 
+export interface FileMetadataDiff {
+	localVal: string;
+	remoteVal: string;
+	choice: 'remote' | 'local';
+}
+
 export interface RuleFileDiffResult {
+	descriptionDiff?: FileMetadataDiff;
 	added: AddedRuleDiff[];
 	modified: ModifiedRuleDiff[];
 	localOnly: LocalOnlyRuleDiff[];
@@ -180,9 +187,31 @@ export function diffRuleFiles(localFile: RuleFile, remoteFile: RuleFile): RuleFi
 		}
 	}
 
-	const totalDiffCount = added.length + modified.length + localOnly.length;
+	const localPreDesc = localFile.markdownDescription ?? localFile.description ?? '';
+	const remotePreDesc = remoteFile.markdownDescription ?? remoteFile.description ?? '';
+	const localJsonDesc = localFile.description ?? '';
+	const remoteJsonDesc = remoteFile.description ?? '';
+
+	let descriptionDiff: FileMetadataDiff | undefined;
+	if (localPreDesc !== remotePreDesc) {
+		descriptionDiff = {
+			localVal: localPreDesc,
+			remoteVal: remotePreDesc,
+			choice: 'remote',
+		};
+	} else if (localJsonDesc !== remoteJsonDesc) {
+		descriptionDiff = {
+			localVal: localJsonDesc,
+			remoteVal: remoteJsonDesc,
+			choice: 'remote',
+		};
+	}
+
+	const totalDiffCount =
+		(descriptionDiff ? 1 : 0) + added.length + modified.length + localOnly.length;
 
 	return {
+		...(descriptionDiff ? { descriptionDiff } : {}),
 		added,
 		modified,
 		localOnly,
@@ -252,11 +281,31 @@ export function mergeRuleFiles(
 		}
 	}
 
+	let mergedDescription: string | undefined;
+	let mergedMarkdownDescription: string | undefined;
+	if (diffResult.descriptionDiff) {
+		if (diffResult.descriptionDiff.choice === 'remote') {
+			mergedDescription = remoteFile.description;
+			mergedMarkdownDescription = remoteFile.markdownDescription;
+		} else {
+			mergedDescription = localFile.description;
+			mergedMarkdownDescription = localFile.markdownDescription;
+		}
+	} else {
+		mergedDescription = localFile.description ?? remoteFile.description;
+		mergedMarkdownDescription = localFile.markdownDescription ?? remoteFile.markdownDescription;
+	}
+
 	return {
 		name: remoteFile.name || localFile.name,
 		version: remoteFile.version,
 		lang: remoteFile.lang ?? localFile.lang,
-		description: remoteFile.description ?? localFile.description,
+		...(mergedDescription !== undefined && mergedDescription !== ''
+			? { description: mergedDescription }
+			: {}),
+		...(mergedMarkdownDescription !== undefined && mergedMarkdownDescription !== ''
+			? { markdownDescription: mergedMarkdownDescription }
+			: {}),
 		rules: mergedRules,
 	};
 }

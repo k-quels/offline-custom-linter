@@ -1,7 +1,8 @@
-import { App, Modal, Notice, Setting, TFile } from 'obsidian';
+import { App, ButtonComponent, Modal, Notice, Setting, TFile } from 'obsidian';
 import { Rule, RuleFile } from '../rules/types';
 import { diffRuleFiles, ModifiedRuleDiff, RuleFileDiffResult } from '../rules/ruleDiff';
 import { t } from '../lang/helpers';
+import { normalizeSeverity } from '../utils/security';
 
 export class RuleImportModal extends Modal {
 	private file: TFile;
@@ -26,6 +27,8 @@ export class RuleImportModal extends Modal {
 		const targetRuleFile: RuleFile = {
 			name: ruleFile.name,
 			version: ruleFile.version,
+			description: ruleFile.description,
+			markdownDescription: ruleFile.markdownDescription,
 			rules: importedRules,
 		};
 		this.diffResult = diffRuleFiles(ruleFile, targetRuleFile);
@@ -154,21 +157,20 @@ export class RuleImportModal extends Modal {
 			cls: 'offline-custom-linter-modal-footer',
 		});
 
-		new Setting(footerEl)
-			.addButton((btn) =>
-				btn
-					.setButtonText(t('RULE_IMPORT_BUTTON_IMPORT'))
-					.setCta()
-					.onClick(() => {
-						btn.setDisabled(true);
-						void this.executeImport(() => btn.setDisabled(false));
-					}),
-			)
-			.addButton((btn) =>
-				btn.setButtonText(t('BUTTON_CANCEL')).onClick(() => {
-					this.close();
-				}),
-			);
+		const importBtn = new ButtonComponent(footerEl);
+		importBtn
+			.setButtonText(t('RULE_IMPORT_BUTTON_IMPORT'))
+			.setCta()
+			.onClick(() => {
+				importBtn.setDisabled(true);
+				void this.executeImport(() => importBtn.setDisabled(false));
+			});
+
+		new ButtonComponent(footerEl)
+			.setButtonText(t('BUTTON_CANCEL'))
+			.onClick(() => {
+				this.close();
+			});
 	}
 
 	onClose(): void {
@@ -177,7 +179,7 @@ export class RuleImportModal extends Modal {
 
 	private renderRuleRow(containerEl: HTMLElement, rule: Rule): void {
 		const rowEl = containerEl.createDiv({
-			cls: `offline-custom-linter-diff-row mod-severity-${rule.severity}`,
+			cls: `offline-custom-linter-diff-row mod-severity-${normalizeSeverity(rule.severity)}`,
 		});
 
 		const infoEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-info' });
@@ -200,7 +202,7 @@ export class RuleImportModal extends Modal {
 
 	private renderModifiedRow(containerEl: HTMLElement, modDiff: ModifiedRuleDiff): void {
 		const rowEl = containerEl.createDiv({
-			cls: `offline-custom-linter-diff-row mod-severity-${modDiff.remoteRule.severity}`,
+			cls: `offline-custom-linter-diff-row mod-severity-${normalizeSeverity(modDiff.remoteRule.severity)}`,
 		});
 
 		const infoEl = rowEl.createDiv({ cls: 'offline-custom-linter-diff-row-info' });
@@ -214,6 +216,16 @@ export class RuleImportModal extends Modal {
 			cls: 'offline-custom-linter-diff-row-msg',
 			text: modDiff.remoteRule.message,
 		});
+
+		const hasPatternOrGroupChange = modDiff.changes.some(
+			(c) => c.property === 'group' || c.property === 'pattern',
+		);
+		if (!hasPatternOrGroupChange) {
+			infoEl.createDiv({
+				cls: 'offline-custom-linter-diff-row-pattern',
+				text: this.formatRulePattern(modDiff.remoteRule),
+			});
+		}
 
 		const changesEl = infoEl.createDiv({ cls: 'offline-custom-linter-diff-changes-container' });
 		for (const ch of modDiff.changes) {

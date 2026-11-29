@@ -207,7 +207,7 @@ export class ProofreadingBar {
 		const returnCursorIconEl = this.returnCursorBtn.createSpan({
 			cls: 'offline-custom-linter-bar-btn-icon',
 		});
-		setIcon(returnCursorIconEl, 'undo-2');
+		setIcon(returnCursorIconEl, 'arrow-left-to-line');
 		this.returnCursorBtn.addEventListener('click', (e) => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -1427,6 +1427,11 @@ export class ProofreadingBar {
 			}
 		} else {
 			performReturn();
+		}
+
+		if (this.filterSameRule) {
+			this.clearFilter();
+			this.applyFilter();
 		}
 
 		this.currentIndex = -1;
