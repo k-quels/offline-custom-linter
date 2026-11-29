@@ -1,4 +1,5 @@
 import { ConsistencyRule, RegexRule, Rule, RuleSeverity, TextRule } from './types';
+import { t } from '../lang/helpers';
 
 export type DelimiterType = ',' | '\t';
 
@@ -278,7 +279,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 	if (idCol === undefined || typeCol === undefined || messageCol === undefined) {
 		result.errors.push({
 			line: lineNumbers[0] ?? 1,
-			message: 'Missing required header columns (id, type, message).',
+			message: t('CSV_ERR_MISSING_HEADERS'),
 		});
 		return result;
 	}
@@ -306,18 +307,18 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 		const message = (row[messageCol] ?? '').trim();
 
 		if (!id) {
-			result.errors.push({ line: lineNum, message: 'Missing rule ID.' });
+			result.errors.push({ line: lineNum, message: t('CSV_ERR_MISSING_ID') });
 			continue;
 		}
 
 		if (seenIds.has(id)) {
-			result.errors.push({ line: lineNum, message: `Duplicate rule ID: "${id}".` });
+			result.errors.push({ line: lineNum, message: t('CSV_ERR_DUPLICATE_ID', { id }) });
 			continue;
 		}
 		seenIds.add(id);
 
 		if (!message) {
-			result.errors.push({ line: lineNum, message: `Rule "${id}" is missing a message.` });
+			result.errors.push({ line: lineNum, message: t('CSV_ERR_MISSING_MESSAGE', { id }) });
 			continue;
 		}
 
@@ -329,7 +330,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 			} else if (sevRaw) {
 				result.errors.push({
 					line: lineNum,
-					message: `Rule "${id}" has invalid severity "${sevRaw}". Must be error, warning, or info.`,
+					message: t('CSV_ERR_INVALID_SEVERITY', { id, severity: sevRaw }),
 				});
 				continue;
 			}
@@ -341,7 +342,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 		if (typeRaw === 'regex') {
 			const pattern = patternCol !== undefined ? row[patternCol] ?? '' : '';
 			if (!pattern) {
-				result.errors.push({ line: lineNum, message: `Regex rule "${id}" requires a pattern.` });
+				result.errors.push({ line: lineNum, message: t('CSV_ERR_REGEX_MISSING_PATTERN', { id }) });
 				continue;
 			}
 			const flags = flagsCol !== undefined && row[flagsCol]?.trim() ? row[flagsCol].trim() : undefined;
@@ -351,7 +352,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 				const errMsg = e instanceof Error ? e.message : String(e);
 				result.errors.push({
 					line: lineNum,
-					message: `Regex rule "${id}" has invalid regex syntax: ${errMsg}`,
+					message: t('CSV_ERR_REGEX_INVALID_SYNTAX', { id, error: errMsg }),
 				});
 				continue;
 			}
@@ -370,7 +371,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 		} else if (typeRaw === 'text') {
 			const pattern = patternCol !== undefined ? row[patternCol] ?? '' : '';
 			if (!pattern) {
-				result.errors.push({ line: lineNum, message: `Text rule "${id}" requires a pattern.` });
+				result.errors.push({ line: lineNum, message: t('CSV_ERR_TEXT_MISSING_PATTERN', { id }) });
 				continue;
 			}
 			let caseSensitive = true;
@@ -398,7 +399,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 			if (group.length < 2) {
 				result.errors.push({
 					line: lineNum,
-					message: `Consistency rule "${id}" requires at least 2 variants in "group".`,
+					message: t('CSV_ERR_CONSISTENCY_MIN_GROUP', { id }),
 				});
 				continue;
 			}
@@ -419,7 +420,7 @@ export function parseRulesFromCsv(text: string, delimiter?: DelimiterType): Pars
 		} else {
 			result.errors.push({
 				line: lineNum,
-				message: `Rule "${id}" has unknown type "${typeRaw}". Must be regex, text, or consistency.`,
+				message: t('CSV_ERR_UNKNOWN_TYPE', { id, type: typeRaw }),
 			});
 		}
 	}

@@ -163,7 +163,9 @@ export class RuleImportModal extends Modal {
 			.setCta()
 			.onClick(() => {
 				importBtn.setDisabled(true);
-				void this.executeImport(() => importBtn.setDisabled(false));
+				void this.executeImport(() => {
+					importBtn.setDisabled(false);
+				});
 			});
 
 		new ButtonComponent(footerEl)

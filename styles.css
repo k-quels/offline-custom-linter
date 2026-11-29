@@ -6,6 +6,18 @@ body {
 	--ocl-default-severity-info-color: var(--text-muted);
 }
 
+body .cm-editor [class~="cm-lintRange"][class~="cm-lintRange-error"] {
+	background-image: var(--ocl-severity-error-wave);
+}
+
+body .cm-editor [class~="cm-lintRange"][class~="cm-lintRange-warning"] {
+	background-image: var(--ocl-severity-warning-wave);
+}
+
+body .cm-editor [class~="cm-lintRange"][class~="cm-lintRange-info"] {
+	background-image: var(--ocl-severity-info-wave);
+}
+
 .offline-custom-linter-setting-hidden,
 .setting-item.offline-custom-linter-setting-hidden,
 .offline-custom-linter-form-container .setting-item.offline-custom-linter-setting-hidden,

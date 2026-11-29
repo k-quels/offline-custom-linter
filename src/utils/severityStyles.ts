@@ -6,10 +6,9 @@ interface SeverityStyleTarget {
 	colorVar: string;
 	defaultCssVar: string;
 	themeFallbackCssVar: string;
+	waveVar: string;
 	activeClass: string;
 }
-
-const WAVE_STYLE_ELEMENT_ID = 'ocl-severity-wave-styles';
 
 const SEVERITY_TARGETS: SeverityStyleTarget[] = [
 	{
@@ -18,6 +17,7 @@ const SEVERITY_TARGETS: SeverityStyleTarget[] = [
 		colorVar: '--ocl-severity-error-color',
 		defaultCssVar: '--ocl-default-severity-error-color',
 		themeFallbackCssVar: '--text-error',
+		waveVar: '--ocl-severity-error-wave',
 		activeClass: 'ocl-custom-severity-error',
 	},
 	{
@@ -26,6 +26,7 @@ const SEVERITY_TARGETS: SeverityStyleTarget[] = [
 		colorVar: '--ocl-severity-warning-color',
 		defaultCssVar: '--ocl-default-severity-warning-color',
 		themeFallbackCssVar: '--text-warning',
+		waveVar: '--ocl-severity-warning-wave',
 		activeClass: 'ocl-custom-severity-warning',
 	},
 	{
@@ -34,6 +35,7 @@ const SEVERITY_TARGETS: SeverityStyleTarget[] = [
 		colorVar: '--ocl-severity-info-color',
 		defaultCssVar: '--ocl-default-severity-info-color',
 		themeFallbackCssVar: '--text-muted',
+		waveVar: '--ocl-severity-info-wave',
 		activeClass: 'ocl-custom-severity-info',
 	},
 ];
@@ -54,18 +56,16 @@ export function resolveThemeCssVarColor(
 ): string {
 	const body = doc.body;
 	if (!body) return '';
-	const probe = doc.createElement('span');
-	probe.className = 'offline-custom-linter-setting-hidden';
+	const probe = body.createSpan({ cls: 'offline-custom-linter-setting-hidden' });
 	const expr = fallbackCssVar ? `var(${cssVar}, var(${fallbackCssVar}))` : `var(${cssVar})`;
 	probe.style.setProperty('color', expr);
-	body.appendChild(probe);
 	const computed = doc.defaultView?.getComputedStyle(probe).color ?? getComputedStyle(probe).color;
 	probe.remove();
 	return computed?.trim() ?? '';
 }
 
 /**
- * Applies severity color CSS variables and CodeMirror lint wave styles to the target document.
+ * Applies severity color CSS variables and CodeMirror lint wave variables to the target document.
  * When a custom color is unset, the wave color falls back to the theme's severity/accent color
  * so editor underlines match the proofreading list indicators.
  */
@@ -92,13 +92,11 @@ export function applySeverityStyles(
 		} else {
 			body.style.removeProperty(target.colorVar);
 			body.classList.remove(target.activeClass);
-			const probe = targetDoc.createElement('span');
-			probe.className = 'offline-custom-linter-setting-hidden';
+			const probe = body.createSpan({ cls: 'offline-custom-linter-setting-hidden' });
 			probe.style.setProperty(
 				'color',
 				`var(${target.defaultCssVar}, var(${target.themeFallbackCssVar}))`,
 			);
-			body.appendChild(probe);
 			probes.push({ target, el: probe });
 		}
 	}
@@ -113,46 +111,27 @@ export function applySeverityStyles(
 		el.remove();
 	}
 
-	const waveCssRules: string[] = [];
 	for (const target of SEVERITY_TARGETS) {
 		const resolvedWaveColor = customColors.get(target) || resolvedThemeColors.get(target) || '';
 		if (resolvedWaveColor) {
 			const waveUrl = createLintWaveUrl(resolvedWaveColor);
-			waveCssRules.push(
-				`body .cm-editor .cm-lintRange.cm-lintRange-${target.severity} { background-image: ${waveUrl}; }`,
-			);
-		}
-	}
-
-	const head = targetDoc.head;
-	if (head) {
-		let styleEl = targetDoc.getElementById(WAVE_STYLE_ELEMENT_ID);
-		if (waveCssRules.length > 0) {
-			if (!styleEl) {
-				styleEl = targetDoc.createElement('style');
-				styleEl.id = WAVE_STYLE_ELEMENT_ID;
-				head.appendChild(styleEl);
-			}
-			styleEl.textContent = waveCssRules.join('\n');
-		} else if (styleEl) {
-			styleEl.remove();
+			body.style.setProperty(target.waveVar, waveUrl);
+		} else {
+			body.style.removeProperty(target.waveVar);
 		}
 	}
 }
 
 /**
- * Removes all custom severity color CSS variables, classes, and injected wave styles from the target document.
+ * Removes all custom severity color CSS variables, classes, and wave CSS variables from the target document.
  */
 export function clearSeverityStyles(targetDoc: Document = activeDocument): void {
 	const body = targetDoc.body;
 	if (body) {
 		for (const target of SEVERITY_TARGETS) {
 			body.style.removeProperty(target.colorVar);
+			body.style.removeProperty(target.waveVar);
 			body.classList.remove(target.activeClass);
 		}
-	}
-	const styleEl = targetDoc.getElementById(WAVE_STYLE_ELEMENT_ID);
-	if (styleEl) {
-		styleEl.remove();
 	}
 }

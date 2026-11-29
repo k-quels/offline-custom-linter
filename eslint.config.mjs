@@ -21,6 +21,7 @@ export default defineConfig([
 	},
 	...obsidianmd.configs.recommendedWithLocalesEn,
 	{
+		files: ['**/*.{ts,cts,mts,tsx}'],
 		languageOptions: {
 			parserOptions: {
 				projectService: {
@@ -29,6 +30,7 @@ export default defineConfig([
 			},
 		},
 		rules: {
+			'@typescript-eslint/no-misused-promises': 'warn',
 			'obsidianmd/ui/sentence-case': [
 				'warn',
 				{

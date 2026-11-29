@@ -2262,8 +2262,8 @@ export class ProofreadingBar {
 	private updateVirtualWindow(force = false): void {
 		const total = this.filteredIssues.length;
 		if (total === 0) {
-			this.drawerTopSpacerEl.style.height = '';
-			this.drawerBottomSpacerEl.style.height = '';
+			this.drawerTopSpacerEl.style.removeProperty('height');
+			this.drawerBottomSpacerEl.style.removeProperty('height');
 			this.drawerItemsContainerEl.empty();
 			this.drawerItemsContainerEl.createDiv({
 				cls: 'offline-custom-linter-drawer-empty',

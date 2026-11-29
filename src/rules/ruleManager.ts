@@ -12,6 +12,7 @@ import { compileRules, ConsistencyMatcher } from '../linter/scanner';
 import { FolderRuleSetting, OfflineCustomLinterSettings } from '../settings';
 import { globalScanCache } from '../linter/scanCache';
 import { CatalogValidationError, validateSafeRuleFileName } from '../utils/security';
+import { t } from '../lang/helpers';
 
 export interface RuleFileIdentifiable {
 	path: string;
@@ -210,7 +211,7 @@ export function parseRuleFileContent(content: string, isMarkdown: boolean): Rule
 
 	const parsed = JSON.parse(jsonText) as RuleFile;
 	if (!parsed || !Array.isArray(parsed.rules)) {
-		throw new Error('Invalid rule file format: missing "rules" array.');
+		throw new Error(t('RULE_FILE_ERR_INVALID_FORMAT'));
 	}
 	if (markdownDescription !== undefined) {
 		parsed.markdownDescription = markdownDescription;
@@ -553,7 +554,7 @@ export class RuleManager {
 				if (readError !== null || content === null) {
 					throw readError instanceof Error
 						? readError
-						: new Error(typeof readError === 'string' ? readError : 'Failed to read rule file');
+						: new Error(typeof readError === 'string' ? readError : t('RULE_FILE_ERR_READ_FAILED'));
 				}
 				const parsed = parseRuleFileContent(content, isMd);
 
@@ -591,7 +592,7 @@ export class RuleManager {
 					file,
 					ruleFile: null,
 					enabled: isEnabled,
-					parseError: `Parse error: ${errMsg}`,
+					parseError: t('RULE_FILE_PARSE_ERROR', { error: errMsg }),
 				});
 			}
 		}
