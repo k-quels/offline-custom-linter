@@ -49,7 +49,8 @@ If that sounds like your style, give it a try.
    - Setting a replacement lets you fix detected issues with one click *(also supported in regex rules)*.
 3. **Regex Search**
    - Supports JavaScript regular expressions for advanced pattern matching.
-   - *Note: To guarantee performance on massive documents, regex matching operates line by line.*
+   - Capture group references such as `$1` can also be used in replacements.
+   - *Note: To guarantee performance on massive documents, regex matching is designed for single-line (or localized few-line) patterns.*
 
 ### 3. Live Linting & Lint Scope
 - **✒️ Live Linting**: Choose whether to check automatically as you type or only when triggered via commands.
@@ -57,6 +58,8 @@ If that sounds like your style, give it a try.
   - Scope: Choose from **Entire note**, **Current section**, or **Parallel sections**.
   - You can also limit proofreading to lines after a specified start line.
 - These settings can be configured per note, and most can also be set as **Folder-specific defaults**.
+
+- *Note: Proofreading is active only in editing modes (Live Preview / Source mode).*
 
 ### 4. Proofreading Bar
 - A fixed proofreading UI bar displayed at the top or bottom of the editor. Drag vertically to adjust its position or resize it.
@@ -145,6 +148,7 @@ All commands are available from the Obsidian Command Palette:
 - I recommend starting by downloading rule files from **Settings → Offline Custom Linter → Community rules → Fetch rules list**, then testing whether live linting underlines appear in any note.
 - Click an underline or run a command to open the Proofreading Bar.
 - If there are rules you don't want detected, you can easily disable them from the Proofreading Bar.
+  - Of course, you can also delete those rules from the rule file. *(Note: When updating a rule file from the server, disabled states are preserved, whereas deleted rules will prompt you on whether to re-add them as new rules.)*
 
 ---
 

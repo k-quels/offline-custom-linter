@@ -377,6 +377,10 @@ export class LinterExtensionManager {
 		const clickHandler = EditorView.domEventHandlers({
 			pointerdown: (event, view) => {
 				if (event.pointerType === 'mouse') {
+					if (event.button !== 0) {
+						pointerDownInfo = null;
+						return false;
+					}
 					lastHandledTapTime = 0;
 				}
 				pointerDownInfo = {
@@ -454,6 +458,9 @@ export class LinterExtensionManager {
 				return handleIssueTap(touch.clientX, touch.clientY, view, event, info.preCursor);
 			},
 			click: (event, view) => {
+				if (event.button !== 0) {
+					return false;
+				}
 				if (Date.now() - lastHandledTapTime < 500) {
 					event.preventDefault();
 					event.stopPropagation();

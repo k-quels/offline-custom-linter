@@ -1200,6 +1200,11 @@ export class ProofreadingBar {
 		};
 
 		const onPointerDown = (e: PointerEvent) => {
+			if (typeof e.button === 'number' && e.button !== 0) {
+				pointerDownState = null;
+				this.hideFloatingTooltip();
+				return;
+			}
 			if (isInsideTooltip(e) || isScrollbarInteraction(e)) {
 				pointerDownState = null;
 				return;
@@ -1210,6 +1215,11 @@ export class ProofreadingBar {
 				y: e.clientY,
 				moved: false,
 			};
+		};
+
+		const onContextMenu = () => {
+			pointerDownState = null;
+			this.hideFloatingTooltip();
 		};
 
 		const onPointerMove = (e: PointerEvent) => {
@@ -1261,6 +1271,7 @@ export class ProofreadingBar {
 			doc.removeEventListener('pointermove', onPointerMove, true);
 			doc.removeEventListener('pointerup', onPointerUp, true);
 			doc.removeEventListener('pointercancel', onPointerCancel, true);
+			doc.removeEventListener('contextmenu', onContextMenu, true);
 			doc.removeEventListener('keydown', onKeyDown, true);
 			cmScroller?.removeEventListener('scroll', onScrollOrResize);
 			window.removeEventListener('resize', onScrollOrResize);
@@ -1270,6 +1281,7 @@ export class ProofreadingBar {
 		doc.addEventListener('pointermove', onPointerMove, true);
 		doc.addEventListener('pointerup', onPointerUp, true);
 		doc.addEventListener('pointercancel', onPointerCancel, true);
+		doc.addEventListener('contextmenu', onContextMenu, true);
 		doc.addEventListener('keydown', onKeyDown, true);
 		cmScroller?.addEventListener('scroll', onScrollOrResize, { passive: true });
 		window.addEventListener('resize', onScrollOrResize, { passive: true });
@@ -1345,15 +1357,21 @@ export class ProofreadingBar {
 			window.cancelAnimationFrame(this.jumpRafId);
 			this.jumpRafId = null;
 		}
+		// Ensure bar layout and scroller padding are synchronized before measuring coordinates
+		this.updateLayout();
+
 		this.jumpRafId = window.requestAnimationFrame(() => {
 			this.jumpRafId = null;
 			if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
+			this.updateLayout();
+			cmView?.requestMeasure();
 			const aligned = this.scrollToIssueSafely(issue);
 			if (!aligned) {
 				// If target line is not yet rendered by CM6 during long-distance jump, retry next frame
 				this.jumpRafId = window.requestAnimationFrame(() => {
 					this.jumpRafId = null;
 					if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
+					cmView?.requestMeasure();
 					this.scrollToIssueSafely(issue);
 					if (showTooltip) {
 						this.showFloatingTooltip(issue);
@@ -1363,6 +1381,7 @@ export class ProofreadingBar {
 				this.jumpRafId = window.requestAnimationFrame(() => {
 					this.jumpRafId = null;
 					if (this.isClosed || this.getCurrentIssue()?.id !== issue.id) return;
+					cmView?.requestMeasure();
 					this.showFloatingTooltip(issue);
 				});
 			}
